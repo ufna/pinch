@@ -87,6 +87,8 @@ int main(int argc, char** argv)
     if (!capture) {
         const QString text = qtTrId("error.capture.failed") + QLatin1Char('\n') + captureErrors.join(QLatin1Char('\n'));
         qCritical("%s", qPrintable(text));
+        // Диалог может открыться без фокуса и остаться незамеченным — следующий хоткей должен работать.
+        lock.release();
         QMessageBox::critical(nullptr, qtTrId("error.capture.title"), text);
         return 1;
     }
