@@ -232,8 +232,8 @@
         <translation>портал не ответил вовремя</translation>
     </message>
     <message id="error.capture.portal.denied">
-        <source>The portal refused to take a screenshot. In GNOME: Settings → Apps → pinch → allow screenshots</source>
-        <translation>Портал отказал в снимке экрана. В GNOME: Настройки → Приложения → pinch → разрешить снимки экрана</translation>
+        <source>The portal refused to take a screenshot. In GNOME, allow it once with allow-gnome-screenshots.sh (see README)</source>
+        <translation>Портал отказал в снимке экрана. В GNOME разрешите снимки один раз: allow-gnome-screenshots.sh (см. README)</translation>
     </message>
     <message id="error.capture.portal.bad_uri">
         <source>the portal returned an unsupported address (only file:// is accepted)</source>

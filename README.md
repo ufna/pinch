@@ -142,7 +142,8 @@ Hotkeys work in any keyboard layout. The interface follows the system language (
 ## Notes
 
 - **KDE:** run the installed `pinch` (from a package or `cmake --install`); otherwise screenshots go through the slower portal.
-- **GNOME:** the first screenshot may need permission: Settings → Apps → pinch → Screenshots.
+- **GNOME Wayland:** pinch has no window when it captures, so GNOME can't ask for screenshot permission. Grant it once
+  with `allow-gnome-screenshots.sh` (`scripts/` in the source, `/usr/share/pinch/` in packages; `set-gnome-shortcut.sh` runs it too).
 - If capturing fails, pinch shows the reason. You can force a method:
   `PINCH_CAPTURE=x11|screencopy|kwin|portal pinch`.
 - Pixelation averages blocks of 12 px or more, but text in a known font can sometimes be recovered from it.

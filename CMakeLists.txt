@@ -129,6 +129,8 @@ install(CODE "
 ")
 install(FILES ${PINCH_DESKTOP_INSTALL} DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
+# GNOME: разрешение на снимки через портал выдаётся заранее (у pinch нет окна для запроса), см. README.
+install(PROGRAMS scripts/allow-gnome-screenshots.sh DESTINATION ${CMAKE_INSTALL_DATADIR}/pinch)
 
 # Пакет .deb: `cpack -G DEB` в каталоге сборки (scripts/build-deb.sh собирает его в контейнере Ubuntu).
 # Зависимости от библиотек находит dpkg-shlibdeps; плагин Qt для Wayland загружается в рантайме — указан явно.

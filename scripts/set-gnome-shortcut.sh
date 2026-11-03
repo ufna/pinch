@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Переназначает существующий ярлык GNOME custom0 (сейчас Shift+Super+S → gnome-screenshot -a)
-# на pinch. Запускает только пользователь. Печатает прежние значения для отката.
+# на pinch, предварительно разрешив ему снимки через портал (allow-gnome-screenshots.sh рядом).
+# Запускает только пользователь. Печатает прежние значения для отката.
 set -euo pipefail
 
 BIN="${1:-$HOME/.local/bin/pinch}"
@@ -28,7 +29,17 @@ if ! gsettings get "$LIST_SCHEMA" custom-keybindings | grep -qF "$KPATH"; then
     exit 1
 fi
 
-echo "Прежние значения (для отката через gsettings set):"
+# Без заранее выданного разрешения портал GNOME откажет в снимке (см. allow-gnome-screenshots.sh).
+# Сначала разрешение: если хранилище недоступно, ярлык остаётся прежним. Путь — отдельными присваиваниями,
+# чтобы set -e остановил скрипт, а не запустил ./allow-gnome-screenshots.sh из текущего каталога.
+self="$(realpath "${BASH_SOURCE[0]}")"
+dir="$(dirname "$self")"
+if [[ "$(basename "$BIN")" != pinch ]]; then
+    echo "Внимание: портал берёт идентификатор приложения из имени исполняемого файла ($(basename "$BIN")), а разрешение выдаётся только для pinch и io.github.ufna.pinch." >&2
+fi
+bash "$dir/allow-gnome-screenshots.sh"
+
+echo "Прежние значения ярлыка (для отката через gsettings set):"
 for key in name command binding; do
     printf '  %s = %s\n' "$key" "$(gsettings get "$SCHEMA:$KPATH" "$key")"
 done
