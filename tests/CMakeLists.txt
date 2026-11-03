@@ -21,6 +21,13 @@ pinch_add_test(test_settings)
 pinch_add_test(test_toolbar)
 pinch_add_test(test_keys)
 pinch_add_test(test_overlay)
+# Оверлей ещё и при масштабе 2 (окна перерисовываются по частям, как при 1) и дробном (125% и 175% как в GNOME,
+# недвоичный 1.2: окна перерисовываются целиком) — кадр должен совпадать с полной перерисовкой при любом.
+get_test_property(test_overlay ENVIRONMENT overlay_env)
+foreach(scale 2 1.25 1.2 1.75)
+    add_test(NAME test_overlay_scale_${scale} COMMAND test_overlay)
+    set_tests_properties(test_overlay_scale_${scale} PROPERTIES ENVIRONMENT "${overlay_env};QT_SCALE_FACTOR=${scale}")
+endforeach()
 pinch_add_test(test_appicon)
 pinch_add_test(test_i18n)
 pinch_add_test(test_rawimage)

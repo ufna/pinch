@@ -6,10 +6,14 @@
 #include "screenview.h"
 #include "toolbar.h"
 
+#include <QBackingStore>
 #include <QLocale>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QToolButton>
+#include <QWindow>
+
+#include <cmath>
 
 namespace {
 // Два «монитора»: 400×300 и 400×200 справа; зона (400..799, 200..299) — мёртвая (окна там нет).
@@ -28,9 +32,19 @@ Capture makeCapture()
     return c;
 }
 
+// Те же мониторы, но снимок пёстрый: на нём видна любая полоса, оставшаяся от прошлого кадра.
+Capture noisyCapture()
+{
+    Capture c = makeCapture();
+    for (int y = 0; y < c.image.height(); ++y)
+        for (int x = 0; x < c.image.width(); ++x)
+            c.image.setPixel(x, y, qRgb((x * 37) % 256, (y * 53) % 256, ((x + y) * 11) % 256));
+    return c;
+}
+
 struct Env {
     QTemporaryDir dir;
-    OverlayController ctl{makeCapture(), Settings{}, dir.path()};
+    OverlayController ctl;
     OverlaySession session{&ctl};
     bool finished = false;
     int finishCount = 0; // finished должен приходить ровно один раз
@@ -38,7 +52,8 @@ struct Env {
     bool wasCopied = false;
     ScreenView* grabber = nullptr; // окно, получившее нажатие: ему идут движения и отпускание до отпускания кнопки
 
-    Env()
+    explicit Env(Capture capture = makeCapture())
+        : ctl(std::move(capture), Settings{}, dir.path())
     {
         QObject::connect(&ctl, &OverlayController::finished, [this] {
             finished = true;
@@ -159,6 +174,102 @@ QRgb dimmed(QRgb rgb)
     painter.end();
     return image.pixel(0, 0);
 }
+
+// Что окно показывает: его буфер (на offscreen — QImage в пикселях устройства, с масштабом QT_SCALE_FACTOR).
+QImage shown(ScreenView* view)
+{
+    return static_cast<QImage*>(view->backingStore()->paintDevice())->copy();
+}
+
+// Целый масштаб окна (QT_SCALE_FACTOR 1 или 2): только при нём контроллер перерисовывает окно по частям.
+bool integerScale(ScreenView* view)
+{
+    const qreal dpr = view->windowHandle()->devicePixelRatio();
+    return std::abs(dpr - std::round(dpr)) < 1e-4;
+}
+
+// Перерисовано по частям, но не дальше нужного (far — точки окна вдали от изменений) — при целом масштабе;
+// при дробном окно перерисовано целиком или не тронуто.
+void verifyRepaintedNear(const QRegion& dirty, ScreenView* view, const QVector<QPoint>& far)
+{
+    if (!integerScale(view)) {
+        QVERIFY(dirty.isEmpty() || dirty == QRegion(view->rect()));
+        return;
+    }
+    for (const QPoint& p : far)
+        QVERIFY2(!dirty.contains(p), qPrintable(QStringLiteral("%1,%2 repainted").arg(p.x()).arg(p.y())));
+}
+
+// Окна показывают то же, что после полной перерисовки: частичные перерисовки не оставили ни полос, ни следов.
+// Допуск — шум сглаживания: отрезки с плоскими концами Qt обрезает по обрезке рисования и сглаживает чуть иначе.
+void verifyShownAsFull(Env& e)
+{
+    constexpr int kNoise = 4;
+    QApplication::processEvents();
+    for (ScreenView* view : e.session.views()) {
+        const QImage partial = shown(view);
+        view->repaint();
+        const QImage full = shown(view);
+        QCOMPARE(partial.size(), full.size());
+        // При дробном масштабе по частям окно перерисовывает только сама Qt — под панелью, когда та появляется или
+        // перерисовывает свои кнопки. Её округление там расходится с полной перерисовкой и без частичных перерисовок
+        // контроллера (Qt 6.11: панель, появившаяся при отпускании кнопки мыши), поэтому область панели тогда
+        // не сравнивается.
+        QRect skipped;
+        const Toolbar* toolbar = e.ctl.toolbar();
+        if (!integerScale(view) && toolbar->isVisible() && toolbar->parentWidget() == view) {
+            const qreal dpr = full.devicePixelRatio();
+            skipped = QRectF(QPointF(toolbar->pos()) * dpr, QSizeF(toolbar->size()) * dpr)
+                          .toAlignedRect()
+                          .adjusted(-2, -2, 2, 2);
+        }
+        QRect differs;
+        int worst = 0;
+        for (int y = 0; y < full.height(); ++y) {
+            const auto* p = reinterpret_cast<const QRgb*>(partial.constScanLine(y));
+            const auto* q = reinterpret_cast<const QRgb*>(full.constScanLine(y));
+            for (int x = 0; x < full.width(); ++x) {
+                const int d = std::max({std::abs(qRed(p[x]) - qRed(q[x])), std::abs(qGreen(p[x]) - qGreen(q[x])),
+                                        std::abs(qBlue(p[x]) - qBlue(q[x]))});
+                if (skipped.contains(x, y))
+                    continue;
+                worst = std::max(worst, d);
+                if (d > kNoise)
+                    differs |= QRect(x, y, 1, 1);
+            }
+        }
+        QVERIFY2(differs.isNull(), qPrintable(QStringLiteral("view at %1,%2, dpr %3: off by up to %4 in %5,%6 %7x%8")
+                                                  .arg(view->imageRect().x()).arg(view->imageRect().y())
+                                                  .arg(full.devicePixelRatio()).arg(worst).arg(differs.x())
+                                                  .arg(differs.y()).arg(differs.width()).arg(differs.height())));
+    }
+}
+
+// Проверка из теста: при расхождении тест дальше не идёт.
+#define VERIFY_SHOWN_AS_FULL(e)                                                                                        \
+    do {                                                                                                               \
+        verifyShownAsFull(e);                                                                                          \
+        if (QTest::currentTestFailed())                                                                                \
+            return;                                                                                                    \
+    } while (false)
+
+// Копит область, которую окно перерисовывает (в координатах окна).
+struct RepaintRecorder : QObject {
+    QRegion dirty;
+
+    explicit RepaintRecorder(ScreenView* view)
+    {
+        QApplication::processEvents(); // отложенные перерисовки — до записи
+        view->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject*, QEvent* event) override
+    {
+        if (event->type() == QEvent::Paint)
+            dirty += static_cast<QPaintEvent*>(event)->region();
+        return false;
+    }
+};
 }
 
 class TestOverlay : public QObject {
@@ -183,43 +294,261 @@ private slots:
 
     void selectionRepaintsOnlyChangedStrips()
     {
-        Env e;
-        struct Recorder : QObject {
-            OverlayController* controller;
-            QImage frame{400, 300, QImage::Format_RGB32};
-            QRegion dirty;
-            bool eventFilter(QObject*, QEvent* event) override {
-                if (event->type() == QEvent::Paint) {
-                    const QRegion region = static_cast<QPaintEvent*>(event)->region();
-                    dirty += region;
-                    QPainter painter(&frame);
-                    for (const QRect& rect : region) {
-                        painter.setClipRect(rect);
-                        controller->paint(painter, rect);
-                    }
-                }
-                return false;
-            }
-        } recorder;
-        recorder.controller = &e.ctl;
-        e.view()->installEventFilter(&recorder);
-        e.view()->update();
-        QApplication::processEvents();
+        Env e(noisyCapture());
+        RepaintRecorder recorder(e.view());
         mouse(e, QEvent::MouseButtonPress, {20, 40}, Qt::LeftButton, Qt::LeftButton);
         mouse(e, QEvent::MouseMove, {350, 260}, Qt::NoButton, Qt::LeftButton);
-        QApplication::processEvents();
+        VERIFY_SHOWN_AS_FULL(e);
         for (const QPoint end : {QPoint(355, 265), QPoint(340, 250)}) {
             recorder.dirty = {};
             mouse(e, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton);
             QApplication::processEvents();
             QVERIFY(!recorder.dirty.isEmpty());
-            QVERIFY(!recorder.dirty.contains(QPoint(180, 150)));
-            QImage expected(400, 300, QImage::Format_RGB32);
-            QPainter painter(&expected);
-            e.ctl.paint(painter, expected.rect());
-            painter.end();
-            QCOMPARE(recorder.frame, expected);
+            verifyRepaintedNear(recorder.dirty, e.view(), {QPoint(180, 150)});
+            VERIFY_SHOWN_AS_FULL(e);
         }
+    }
+
+    void selectionDragLeavesNoTrace_data()
+    {
+        QTest::addColumn<bool>("pixelated");
+        QTest::newRow("plain") << false;
+        // Пикселизация делит на блоки часть фигуры внутри выделения, считая от её угла.
+        QTest::newRow("over-pixelate") << true;
+    }
+
+    // Выделение тянется в разные стороны и через оба окна: кадр всякий раз — как после полной перерисовки.
+    void selectionDragLeavesNoTrace()
+    {
+        QFETCH(bool, pixelated);
+        Env e(noisyCapture());
+        QPoint press(20, 15);
+        QVector<QPoint> moves;
+        for (int i = 0; i < 40; ++i)
+            moves.append(QPoint(60 + i * 17, 40 + (i * 13) % 150));
+        if (pixelated) {
+            drag(e, {10, 10}, {390, 290});
+            QTest::keyClick(e.view(), Qt::Key_B);
+            drag(e, {50, 50}, {300, 250});
+            QTest::keyClick(e.view(), Qt::Key_V); // без инструмента нажатие вне выделения начинает новое
+            press = QPoint(600, 190);
+            moves.clear();
+            for (int i = 0; i < 12; ++i)
+                moves.append(QPoint(200 - i * 13, 150 - i * 9));
+        }
+        mouse(e, QEvent::MouseButtonPress, press, Qt::LeftButton, Qt::LeftButton);
+        VERIFY_SHOWN_AS_FULL(e);
+        for (const QPoint pos : std::as_const(moves)) {
+            mouse(e, QEvent::MouseMove, pos, Qt::NoButton, Qt::LeftButton);
+            VERIFY_SHOWN_AS_FULL(e);
+        }
+        mouse(e, QEvent::MouseButtonRelease, moves.constLast(), Qt::LeftButton, Qt::NoButton);
+        VERIFY_SHOWN_AS_FULL(e);
+    }
+
+    void drawingRepaintsOnlyAroundStroke_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<int>("thickness");
+        QTest::addColumn<bool>("shift");
+        QTest::newRow("pen") << int(Qt::Key_P) << 24 << false;
+        QTest::newRow("pen-5") << int(Qt::Key_P) << 5 << false;
+        QTest::newRow("pen-thin") << int(Qt::Key_P) << 1 << false; // Qt рисует его косметическим штрихом
+        QTest::newRow("marker") << int(Qt::Key_M) << 24 << false;
+        QTest::newRow("marker-thin") << int(Qt::Key_M) << 1 << false;
+        QTest::newRow("line") << int(Qt::Key_L) << 24 << false;
+        QTest::newRow("line-thin") << int(Qt::Key_L) << 1 << false;
+        QTest::newRow("line-shift") << int(Qt::Key_L) << 24 << true;
+        QTest::newRow("arrow") << int(Qt::Key_A) << 24 << false;
+        QTest::newRow("arrow-5") << int(Qt::Key_A) << 5 << false;
+        QTest::newRow("arrow-shift") << int(Qt::Key_A) << 24 << true;
+        QTest::newRow("rect") << int(Qt::Key_R) << 24 << false;
+        QTest::newRow("rect-thin") << int(Qt::Key_R) << 1 << false;
+        QTest::newRow("rect-shift") << int(Qt::Key_R) << 24 << true;
+        QTest::newRow("ellipse") << int(Qt::Key_E) << 24 << false;
+        QTest::newRow("ellipse-thin") << int(Qt::Key_E) << 1 << false;
+        QTest::newRow("ellipse-shift") << int(Qt::Key_E) << 24 << true;
+        QTest::newRow("pixelate") << int(Qt::Key_B) << 24 << false;
+        QTest::newRow("pixelate-shift") << int(Qt::Key_B) << 24 << true;
+    }
+
+    // При рисовании перерисовывается только окрестность фигуры (у карандаша и маркера — последних отрезков),
+    // а окна показывают то же, что после полной перерисовки, в том числе после фиксации, Ctrl+Z и Ctrl+Shift+Z.
+    void drawingRepaintsOnlyAroundStroke()
+    {
+        QFETCH(int, key);
+        QFETCH(int, thickness);
+        QFETCH(bool, shift);
+        const Qt::KeyboardModifiers mods = shift ? Qt::ShiftModifier : Qt::NoModifier;
+        const bool path = key == Qt::Key_P || key == Qt::Key_M;
+        Env e(noisyCapture());
+        drag(e, {10, 10}, {790, 190}); // выделение на оба окна
+        QTest::keyClick(e.view(), Qt::Key_R);
+        drag(e, {40, 30}, {250, 170}); // аннотация под штрихом: кадр рисуется из кэша
+        QTest::keyClick(e.view(), Qt::Key(key));
+        wheel(e.view(), {50, 50}, (thickness - e.ctl.style().thickness) * 120);
+        QCOMPARE(e.ctl.style().thickness, thickness);
+        VERIFY_SHOWN_AS_FULL(e);
+        RepaintRecorder left(e.view(0));
+        RepaintRecorder right(e.view(1));
+
+        const QPoint start(60, 60);
+        mouse(e, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton, mods);
+        VERIFY_SHOWN_AS_FULL(e);
+        // Зигзаг с самопересечением, заходом во второе окно и возвратом к началу; по два движения на кадр.
+        const QVector<QPoint> moves = {{120, 70}, {200, 100}, {260, 150}, {330, 120}, {300, 60},
+                                       {230, 90}, {420, 150}, {450, 100}, {80, 70}};
+        QPoint previous = start;
+        for (int i = 0; i < moves.size(); ++i) {
+            left.dirty = {};
+            right.dirty = {};
+            mouse(e, QEvent::MouseMove, (previous + moves.at(i)) / 2 + QPoint(1, 0), Qt::NoButton, Qt::LeftButton,
+                  mods);
+            mouse(e, QEvent::MouseMove, moves.at(i), Qt::NoButton, Qt::LeftButton, mods);
+            previous = moves.at(i);
+            QApplication::processEvents();
+            QVERIFY(!left.dirty.isEmpty() || !right.dirty.isEmpty());
+            // Вне выделения и вдали от фигуры ничего не перерисовывается. Путь только удлиняется: начало штриха
+            // далеко от последних отрезков и тоже не перерисовывается.
+            QVector<QPoint> far = {QPoint(200, 260)};
+            if (path && i >= 2 && i < moves.size() - 1)
+                far.append(start);
+            verifyRepaintedNear(left.dirty, e.view(0), far);
+            verifyRepaintedNear(right.dirty, e.view(1), {QPoint(700, 190) - e.view(1)->imageRect().topLeft()});
+            VERIFY_SHOWN_AS_FULL(e);
+        }
+        mouse(e, QEvent::MouseButtonRelease, moves.constLast(), Qt::LeftButton, Qt::NoButton, mods);
+        VERIFY_SHOWN_AS_FULL(e);
+        QCOMPARE(e.ctl.document().annotations().size(), 2);
+        QTest::keyClick(e.view(), Qt::Key_Z, Qt::ControlModifier);
+        VERIFY_SHOWN_AS_FULL(e);
+        QTest::keyClick(e.view(), Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        VERIFY_SHOWN_AS_FULL(e);
+    }
+
+    // Эллипс сплющивается и снова раздувается: от прежнего контура не остаётся полос (при дробном масштабе
+    // их оставляли края перерисовываемых прямоугольников на полупикселях устройства).
+    void reshapedEllipseLeavesNoTrace()
+    {
+        Env e(noisyCapture());
+        drag(e, {10, 10}, {790, 190});
+        QTest::keyClick(e.view(), Qt::Key_E);
+        QTest::keyClick(e.view(), Qt::Key_4); // 14
+        mouse(e, QEvent::MouseButtonPress, {200, 30}, Qt::LeftButton, Qt::LeftButton);
+        VERIFY_SHOWN_AS_FULL(e);
+        const QPoint moves[] = {{202, 80}, {250, 32}, {201, 31}, {203, 150}, {330, 33}};
+        for (const QPoint pos : moves) {
+            mouse(e, QEvent::MouseMove, pos, Qt::NoButton, Qt::LeftButton);
+            VERIFY_SHOWN_AS_FULL(e);
+        }
+        mouse(e, QEvent::MouseButtonRelease, {330, 33}, Qt::LeftButton, Qt::NoButton);
+        VERIFY_SHOWN_AS_FULL(e);
+    }
+
+    void cancelledShapeIsErased_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<int>("thickness");
+        QTest::newRow("line") << int(Qt::Key_L) << 24;
+        QTest::newRow("arrow") << int(Qt::Key_A) << 24;
+        QTest::newRow("rect") << int(Qt::Key_R) << 24;
+        QTest::newRow("rect-thin") << int(Qt::Key_R) << 1;
+        QTest::newRow("ellipse") << int(Qt::Key_E) << 24;
+        QTest::newRow("pixelate") << int(Qt::Key_B) << 24;
+    }
+
+    // Фигура, сжатая обратно в точку, отбрасывается при отпускании и не оставляет следов.
+    void cancelledShapeIsErased()
+    {
+        QFETCH(int, key);
+        QFETCH(int, thickness);
+        Env e(noisyCapture());
+        drag(e, {10, 10}, {790, 190});
+        QTest::keyClick(e.view(), Qt::Key(key));
+        wheel(e.view(), {50, 50}, (thickness - e.ctl.style().thickness) * 120);
+        VERIFY_SHOWN_AS_FULL(e);
+        for (const QPoint pos : {QPoint(300, 150), QPoint(150, 150)}) {
+            mouse(e, QEvent::MouseButtonPress, pos, Qt::LeftButton, Qt::LeftButton);
+            mouse(e, QEvent::MouseMove, {450, 40}, Qt::NoButton, Qt::LeftButton);
+            VERIFY_SHOWN_AS_FULL(e);
+            mouse(e, QEvent::MouseMove, pos, Qt::NoButton, Qt::LeftButton);
+            VERIFY_SHOWN_AS_FULL(e);
+            mouse(e, QEvent::MouseButtonRelease, pos, Qt::LeftButton, Qt::NoButton);
+            QVERIFY(e.ctl.document().annotations().isEmpty());
+            VERIFY_SHOWN_AS_FULL(e);
+        }
+    }
+
+    // Набор текста перерисовывает только старый и новый текст с курсором, а окна показывают то же,
+    // что после полной перерисовки.
+    void textEditingRepaintsOnlyAroundText()
+    {
+        Env e(noisyCapture());
+        drag(e, {10, 10}, {790, 190});
+        QTest::keyClick(e.view(), Qt::Key_R);
+        drag(e, {40, 30}, {250, 170});
+        QTest::keyClick(e.view(), Qt::Key_T);
+        QTest::keyClick(e.view(), Qt::Key_3); // 8: шрифт 34 px
+        VERIFY_SHOWN_AS_FULL(e);
+        RepaintRecorder left(e.view(0));
+        RepaintRecorder right(e.view(1));
+        const auto step = [&](const auto& action) {
+            if (QTest::currentTestFailed())
+                return;
+            left.dirty = {};
+            right.dirty = {};
+            action();
+            QApplication::processEvents();
+            QVERIFY(!left.dirty.isEmpty());
+            verifyRepaintedNear(left.dirty, e.view(0), {QPoint(350, 170)}); // далеко от текста
+            // Во втором окне перерисовывается разве что панель (её кнопки толщины и цвета), но не кадр вдали.
+            verifyRepaintedNear(right.dirty, e.view(1), {QPoint(700, 190) - e.view(1)->imageRect().topLeft()});
+            verifyShownAsFull(e);
+        };
+
+        step([&] { click(e, {60, 40}); });
+        QVERIFY(e.ctl.isEditingText());
+        for (const QChar c : QStringLiteral("Ab\njy")) {
+            step([&] {
+                if (c == QLatin1Char('\n'))
+                    QTest::keyClick(e.view(), Qt::Key_Return);
+                else
+                    QTest::keyClicks(e.view(), QString(c));
+            });
+        }
+        for (int i = 0; i < 3; ++i) // последняя забойка убирает перевод строки
+            step([&] { QTest::keyClick(e.view(), Qt::Key_Backspace); });
+        step([&] { wheel(e.view(), {50, 50}, 120); }); // толщина меняет размер вводимого текста
+        step([&] { e.ctl.toolbar()->findChild<QToolButton*>(QStringLiteral("color-1"))->click(); });
+        step([&] { QTest::keyClicks(e.view(), QStringLiteral("W")); });
+        if (QTest::currentTestFailed())
+            return;
+        QTest::keyClick(e.view(), Qt::Key_Escape);
+        QCOMPARE(e.ctl.document().annotations().size(), 2);
+        VERIFY_SHOWN_AS_FULL(e);
+    }
+
+    // Знаки над буквой выходят за высоту строки, но перерисовываются вместе с ней, пока текст набирается.
+    void combiningMarksShownWhileTyping()
+    {
+        Env e(noisyCapture());
+        drag(e, {10, 10}, {790, 190});
+        QTest::keyClick(e.view(), Qt::Key_T);
+        QTest::keyClick(e.view(), Qt::Key_5); // 24: шрифт 82 px
+        click(e, {60, 80});
+        VERIFY_SHOWN_AS_FULL(e);
+        for (const QString& text : {QStringLiteral("\u0415"), QStringLiteral("\u0301"), QStringLiteral("\u0302"),
+                                    QStringLiteral("x")}) {
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, text);
+            QApplication::sendEvent(e.view(), &press);
+            VERIFY_SHOWN_AS_FULL(e);
+        }
+        wheel(e.view(), {50, 50}, -120 * 16); // текст уменьшается: прежние знаки стираются
+        VERIFY_SHOWN_AS_FULL(e);
+        QTest::keyClick(e.view(), Qt::Key_Backspace);
+        VERIFY_SHOWN_AS_FULL(e);
+        QTest::keyClick(e.view(), Qt::Key_Escape);
+        QCOMPARE(e.ctl.document().annotations().at(0).text, QStringLiteral("\u0415\u0301\u0302"));
     }
 
     void clickSelectsScreen()

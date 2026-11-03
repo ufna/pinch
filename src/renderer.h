@@ -22,6 +22,15 @@ QFont textFont(int thickness);
 // Pixelate здесь только обозначается пунктирной рамкой.
 void drawAnnotation(QPainter& painter, const Annotation& a, int counterNumber);
 
+// Консервативные границы всего, что drawAnnotation и paintAnnotation рисуют для a, в координатах изображения:
+// с толщиной, скруглениями, наконечником стрелки, сглаживанием и округлением. Пусто — рисовать нечего.
+// По ним перерисовывается только то, что меняет рисуемая аннотация; менять вместе с drawAnnotation.
+QRect annotationBounds(const Annotation& a, int counterNumber);
+
+// Карандаш и маркер: где меняется рисунок пути, когда к нему добавили последнюю точку a.points, — новый отрезок
+// и предыдущий. Остальной путь рисуется так же, как без неё.
+QRect lastSegmentBounds(const Annotation& a);
+
 // Рисует аннотацию на canvas; offset — координаты изображения, соответствующие (0,0) canvas.
 // Pixelate читает и заменяет пиксели canvas. QPainter закрывается до выхода из функции.
 void paintAnnotation(QImage& canvas, QPoint offset, const Annotation& a, int counterNumber);

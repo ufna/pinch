@@ -7,6 +7,7 @@
 #include "settings.h"
 
 #include <QImage>
+#include <QLine>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -15,6 +16,7 @@
 
 class QKeyEvent;
 class QPainter;
+class QRegion;
 class ScreenView;
 class Toolbar;
 
@@ -76,6 +78,10 @@ private:
     void updateCursor(QPoint pos);
     void setViewsCursor(Qt::CursorShape shape);
     void updateViews(); // перерисовать все окна
+    void updateArea(const QRegion& area); // перерисовать область изображения; окна с дробным масштабом — целиком
+    void updateCurrent(); // рисуемая аннотация изменилась: перерисовать её прежнее и новое место
+    QRect currentBounds() const; // где рисуется m_current вместе с курсором ввода, без обрезки по выделению
+    QLine textCaret() const; // курсор ввода в конце текста m_current
     QRect screenAt(QPoint pos) const;
     QRect bounds() const;
     void beginAnnotation(QPoint pos);
@@ -107,6 +113,7 @@ private:
     QPoint m_pressPos;
     QRect m_selectionAtPress;
     std::optional<Annotation> m_current; // рисуемая аннотация или вводимый текст
+    QRect m_currentBounds; // где m_current нарисована на экране: при её изменении стирается старое место
     bool m_textEditing = false;
     int m_wheelAccumulator = 0; // накопленные единицы колеса (120 = один шаг)
 

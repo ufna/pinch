@@ -17,7 +17,9 @@
 #include <QPainter>
 #include <QRegion>
 #include <QTextStream>
+#include <QWindow>
 
+#include <cmath>
 #include <utility>
 
 namespace {
@@ -26,6 +28,7 @@ constexpr int kHandleSize = 8;
 constexpr int kClickThreshold = 3;
 constexpr int kMinThickness = 1;
 constexpr int kMaxThickness = 40;
+constexpr int kCaretWidth = 2;
 
 QColor accentColor()
 {
@@ -35,6 +38,16 @@ QColor accentColor()
 QString sizeLabelText(const QRect& selection)
 {
     return QStringLiteral("%1×%2").arg(selection.width()).arg(selection.height());
+}
+
+// Целый масштаб окна (1, 2, 3…): только тогда его можно перерисовывать по частям. При дробном Qt масштабирует снимок
+// с выборкой, зависящей от обрезки, и перерисованная часть легла бы со сдвигом на пиксель устройства.
+bool hasIntegerScale(const QWidget* view)
+{
+    const QWindow* window = view->windowHandle();
+    // QPaintDevice::devicePixelRatio в Qt 6.4 округлён до 1/65536; точный масштаб — у окна.
+    const qreal dpr = window ? window->devicePixelRatio() : view->devicePixelRatio();
+    return std::abs(dpr - std::round(dpr)) < 1e-4;
 }
 
 // Эту плашку рисует paintSizeLabel и перерисовывает updateViews — расходиться они не должны.
@@ -128,18 +141,24 @@ void OverlayController::setColor(const QColor& color)
 {
     m_style.color = color;
     m_toolbar->setColor(color);
-    if (m_textEditing)
+    if (m_textEditing) {
         m_current->style.color = color;
-    updateViews();
+        updateCurrent();
+    } else {
+        updateViews();
+    }
 }
 
 void OverlayController::setThickness(int thickness)
 {
     m_style.thickness = qBound(kMinThickness, thickness, kMaxThickness);
     m_toolbar->setThickness(m_style.thickness);
-    if (m_textEditing)
+    if (m_textEditing) {
         m_current->style.thickness = m_style.thickness;
-    updateViews();
+        updateCurrent();
+    } else {
+        updateViews();
+    }
 }
 
 void OverlayController::undo()
@@ -160,7 +179,7 @@ void OverlayController::documentChanged()
 {
     m_cacheValid = false;
     m_toolbar->setUndoRedoEnabled(m_document.canUndo(), m_document.canRedo());
-    updateViews();
+    updateArea(m_selection); // документ виден только внутри выделения
 }
 
 void OverlayController::updateToolbar()
@@ -267,19 +286,61 @@ void OverlayController::updateViews()
                 dirty += sizeLabelRect(selection, text, view->font(), m_capture.screens).adjusted(-2, -2, 2, 2);
             }
         }
+        // Пикселизация делит на блоки часть фигуры внутри выделения, считая от её угла: с выделением меняются
+        // блоки и в его общей части.
+        for (const Annotation& a : m_document.annotations()) {
+            if (a.tool == Tool::Pixelate) {
+                dirty += QRegion(rectFromPoints(a.points.at(0), a.points.at(1)))
+                             .intersected(QRegion(m_selection).united(m_previousSelection));
+            }
+        }
     }
+    if (m_selection.isEmpty() && m_previousSelection.isEmpty()) {
+        for (const QPointer<ScreenView>& view : std::as_const(m_views)) {
+            if (view)
+                view->update();
+        }
+    } else {
+        updateArea(dirty);
+    }
+    m_previousSelection = m_selection;
+}
+
+void OverlayController::updateArea(const QRegion& area)
+{
     for (const QPointer<ScreenView>& view : std::as_const(m_views)) {
         if (!view)
             continue;
-        if (m_selection.isEmpty() && m_previousSelection.isEmpty()) {
+        if (!hasIntegerScale(view)) {
+            // Дробный масштаб (125%, 175%): окно целиком при любом изменении, как до частичных перерисовок. Так
+            // накрывается и то, что Qt сама перерисовывает по частям (окно под кнопками панели), с теми же разрывами.
             view->update();
-        } else {
-            const QRegion local = dirty.intersected(view->imageRect()).translated(-view->imageRect().topLeft());
-            if (!local.isEmpty())
-                view->update(local);
+            continue;
         }
+        const QRegion local = area.intersected(view->imageRect()).translated(-view->imageRect().topLeft());
+        if (!local.isEmpty())
+            view->update(local);
     }
-    m_previousSelection = m_selection;
+}
+
+void OverlayController::updateCurrent()
+{
+    // Остальной кадр рисуемая аннотация не задевает; за выделение она не выходит (paintCurrent обрезает).
+    const QRect now = currentBounds();
+    updateArea(QRegion(m_currentBounds).united(now).intersected(m_selection));
+    m_currentBounds = now;
+}
+
+QRect OverlayController::currentBounds() const
+{
+    if (!m_current)
+        return {};
+    QRect area = annotationBounds(*m_current, m_document.nextCounterNumber());
+    if (m_textEditing) {
+        const QLine caret = textCaret();
+        area |= QRect(caret.p1(), caret.p2()).adjusted(-kCaretWidth, -kCaretWidth, kCaretWidth, kCaretWidth);
+    }
+    return area;
 }
 
 QRect OverlayController::screenAt(QPoint pos) const
@@ -312,7 +373,7 @@ void OverlayController::beginAnnotation(QPoint pos)
     case Tool::Text:
         m_current = a;
         m_textEditing = true;
-        updateViews();
+        updateCurrent();
         return;
     case Tool::Line:
     case Tool::Arrow:
@@ -328,7 +389,7 @@ void OverlayController::beginAnnotation(QPoint pos)
     }
     m_current = a;
     m_drag = Drag::Drawing;
-    updateViews();
+    updateCurrent();
 }
 
 void OverlayController::finishAnnotation()
@@ -365,9 +426,8 @@ void OverlayController::finishAnnotation()
     if (valid) {
         m_document.add(a);
         documentChanged();
-    } else {
-        updateViews();
     }
+    updateCurrent(); // рисуемой аннотации больше нет: стереть её (принятая уже нарисована в выделении)
 }
 
 void OverlayController::commitText()
@@ -380,9 +440,8 @@ void OverlayController::commitText()
     if (!a.text.isEmpty()) {
         m_document.add(a);
         documentChanged();
-    } else {
-        updateViews();
     }
+    updateCurrent(); // стереть курсор ввода, а пустой текст — целиком
 }
 
 bool OverlayController::handleTextKey(QKeyEvent* event)
@@ -412,7 +471,7 @@ bool OverlayController::handleTextKey(QKeyEvent* event)
         break;
     }
     }
-    updateViews();
+    updateCurrent();
     return true;
 }
 
@@ -421,19 +480,26 @@ void OverlayController::paintCurrent(QPainter& painter) const
     if (!m_current)
         return;
     painter.save();
-    painter.setClipRect(m_selection);
+    // Пересечение, а не замена: окно рисует область по прямоугольникам, и аннотация не должна выходить
+    // за текущий — иначе в соседнем уже нарисованном она легла бы второй раз (полупрозрачный маркер темнеет).
+    painter.setClipRect(m_selection, Qt::IntersectClip);
     drawAnnotation(painter, *m_current, m_document.nextCounterNumber());
     if (m_textEditing) {
-        // Курсор в конце последней строки, по тем же метрикам, что и drawAnnotation.
-        const QFontMetrics metrics(textFont(m_current->style.thickness));
-        const QStringList lines = m_current->text.split(QLatin1Char('\n'));
-        const QPoint origin = m_current->points.constFirst();
-        const int x = origin.x() + metrics.horizontalAdvance(lines.constLast());
-        const int y = origin.y() + int(lines.size() - 1) * metrics.lineSpacing();
-        painter.setPen(QPen(m_current->style.color, 2));
-        painter.drawLine(x, y, x, y + metrics.height());
+        painter.setPen(QPen(m_current->style.color, kCaretWidth));
+        painter.drawLine(textCaret());
     }
     painter.restore();
+}
+
+QLine OverlayController::textCaret() const
+{
+    // В конце последней строки, по тем же метрикам, что и drawAnnotation.
+    const QFontMetrics metrics(textFont(m_current->style.thickness));
+    const QStringList lines = m_current->text.split(QLatin1Char('\n'));
+    const QPoint origin = m_current->points.constFirst();
+    const int x = origin.x() + metrics.horizontalAdvance(lines.constLast());
+    const int y = origin.y() + int(lines.size() - 1) * metrics.lineSpacing();
+    return QLine(x, y, x, y + metrics.height());
 }
 
 // ---- Вывод ----
@@ -573,17 +639,24 @@ void OverlayController::mouseMove(QPoint pos, Qt::MouseButtons /*buttons*/, Qt::
             return;
         Annotation& a = *m_current;
         if (a.tool == Tool::Pen || a.tool == Tool::Marker) {
-            if (pos != a.points.constLast())
-                a.points.append(pos);
-        } else {
-            QPoint end = pos;
-            if (mods.testFlag(Qt::ShiftModifier)) {
-                const bool line = a.tool == Tool::Line || a.tool == Tool::Arrow;
-                end = line ? snapLine45(a.points.at(0), pos) : snapSquare(a.points.at(0), pos);
-            }
-            a.points[1] = end;
+            if (pos == a.points.constLast())
+                return;
+            a.points.append(pos);
+            // Путь только удлинился: перерисовывается новый отрезок, а не весь штрих.
+            const QRect segment = lastSegmentBounds(a);
+            m_currentBounds |= segment;
+            updateArea(segment.intersected(m_selection));
+            return;
         }
-        updateViews();
+        QPoint end = pos;
+        if (mods.testFlag(Qt::ShiftModifier)) {
+            const bool line = a.tool == Tool::Line || a.tool == Tool::Arrow;
+            end = line ? snapLine45(a.points.at(0), pos) : snapSquare(a.points.at(0), pos);
+        }
+        if (end == a.points.at(1))
+            return;
+        a.points[1] = end;
+        updateCurrent();
         return;
     }
     }

@@ -100,21 +100,60 @@ void drawText(QPainter& painter, const Annotation& a)
         painter.drawText(QPoint(origin.x(), origin.y() + metrics.ascent() + i * metrics.lineSpacing()), lines.at(i));
 }
 
-void drawCounter(QPainter& painter, const Annotation& a, int number)
+QRectF counterCircle(const Annotation& a)
 {
     const int d = counterDiameter(a.style.thickness);
     const QPointF c = a.points.constFirst();
-    const QRectF circle(c.x() - d / 2.0, c.y() - d / 2.0, d, d);
+    return QRectF(c.x() - d / 2.0, c.y() - d / 2.0, d, d);
+}
+
+QFont counterFont(const QRectF& circle)
+{
+    QFont font = QGuiApplication::font();
+    font.setBold(true);
+    font.setPixelSize(std::max(1, qRound(circle.width() * 0.55)));
+    return font;
+}
+
+void drawCounter(QPainter& painter, const Annotation& a, int number)
+{
+    const QRectF circle = counterCircle(a);
     painter.setPen(Qt::NoPen);
     painter.setBrush(a.style.color);
     painter.drawEllipse(circle);
 
-    QFont font = QGuiApplication::font();
-    font.setBold(true);
-    font.setPixelSize(std::max(1, qRound(d * 0.55)));
-    painter.setFont(font);
+    painter.setFont(counterFont(circle));
     painter.setPen(a.style.color.lightness() < 140 ? QColor(Qt::white) : QColor(Qt::black));
     painter.drawText(circle, Qt::AlignCenter, QString::number(number));
+}
+
+// Насколько штрих фигуры из точек a (путь или пара точек) выходит за ломаную через них.
+int strokeReach(const Annotation& a)
+{
+    const int t = a.style.thickness;
+    switch (a.tool) {
+    case Tool::Pen:
+    case Tool::Line:
+    case Tool::Ellipse:
+        return (t + 1) / 2; // круглые концы и стыки; у эллипса гладкий замкнутый контур без них
+    case Tool::Marker:
+        return (markerWidth(t) + 1) / 2;
+    case Tool::Arrow:
+        return (arrowHeadLength(t) + 1) / 2; // наконечник не уже линии
+    case Tool::Rect: {
+        // Острые углы выходят на t/2 по обеим осям. Вырожденная рамка разворачивается на 180°, и такой угол
+        // Qt обрезает лишь на miterLimit толщин (у QPen — 2) от вершины.
+        const QRectF box = boxOf(a);
+        return box.width() == 0 || box.height() == 0 ? 2 * t : (t + 1) / 2;
+    }
+    case Tool::Pixelate:
+        return 1; // пунктир толщиной 1 с квадратными концами
+    case Tool::Text:
+    case Tool::Counter:
+    case Tool::None:
+        break;
+    }
+    return 0;
 }
 
 void pixelate(QImage& canvas, QPoint offset, const Annotation& a)
@@ -193,6 +232,72 @@ void drawAnnotation(QPainter& painter, const Annotation& a, int counterNumber)
         break;
     }
     painter.restore();
+}
+
+QRect annotationBounds(const Annotation& a, int counterNumber)
+{
+    if (a.points.isEmpty())
+        return {};
+    QRect inked; // что закрашивается, без запаса на сглаживание
+    switch (a.tool) {
+    case Tool::Text: {
+        const QFont font = textFont(a.style.thickness);
+        const QFontMetrics metrics(font);
+        const QPoint origin = a.points.constFirst();
+        const QStringList lines = a.text.split(QLatin1Char('\n'));
+        for (int i = 0; i < lines.size(); ++i) {
+            const QPoint baseline(origin.x(), origin.y() + metrics.ascent() + i * metrics.lineSpacing());
+            // Строка целиком (по ней стоит курсор, у пустой строки чернил нет) и чернила по контурам глифов:
+            // те выходят за неё — наклон, выносные элементы, знаки над буквой, поставленные один на другой.
+            inked |= QRect(baseline.x(), baseline.y() - metrics.ascent(), metrics.horizontalAdvance(lines.at(i)),
+                           metrics.height());
+            QPainterPath glyphs;
+            glyphs.addText(baseline, font, lines.at(i));
+            inked |= glyphs.boundingRect().toAlignedRect();
+        }
+        break;
+    }
+    case Tool::Counter: {
+        const QRectF circle = counterCircle(a);
+        const QFontMetrics metrics(counterFont(circle));
+        const QRect box = circle.toAlignedRect();
+        inked = box | metrics.boundingRect(box, Qt::AlignCenter, QString::number(counterNumber)); // номер шире круга
+        break;
+    }
+    case Tool::Pen:
+    case Tool::Marker:
+    case Tool::Line:
+    case Tool::Arrow:
+    case Tool::Rect:
+    case Tool::Ellipse:
+    case Tool::Pixelate: {
+        if (a.tool != Tool::Pen && a.points.size() < 2)
+            return {}; // такое drawAnnotation не рисует; карандаш рисует и одну точку
+        const auto [minX, maxX] = std::minmax_element(a.points.cbegin(), a.points.cend(),
+                                                      [](QPoint p, QPoint q) { return p.x() < q.x(); });
+        const auto [minY, maxY] = std::minmax_element(a.points.cbegin(), a.points.cend(),
+                                                      [](QPoint p, QPoint q) { return p.y() < q.y(); });
+        const int reach = strokeReach(a);
+        inked = QRect(QPoint(minX->x(), minY->y()), QPoint(maxX->x(), maxY->y()))
+                    .adjusted(-reach, -reach, reach, reach);
+        break;
+    }
+    case Tool::None:
+        return {};
+    }
+    constexpr int kSlack = 2; // сглаживание и округление до целых пикселей
+    return inked.adjusted(-kSlack, -kSlack, kSlack, kSlack);
+}
+
+QRect lastSegmentBounds(const Annotation& a)
+{
+    // Новый отрезок и предыдущий: у предыдущего конец становится стыком, а перо толщиной 1 Qt рисует
+    // косметическим штрихом, и у него с новой точкой чуть меняется весь предыдущий отрезок.
+    Annotation tail;
+    tail.tool = a.tool;
+    tail.style = a.style;
+    tail.points = a.points.mid(std::max<qsizetype>(0, a.points.size() - 3));
+    return annotationBounds(tail, 0);
 }
 
 void paintAnnotation(QImage& canvas, QPoint offset, const Annotation& a, int counterNumber)
