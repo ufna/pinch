@@ -123,7 +123,15 @@ std::optional<Capture> captureScreens(const CaptureEnvironment& env, QStringList
         const QList<QScreen*> qscreens = QGuiApplication::screens();
         for (QScreen* s : qscreens)
             geometries << s->geometry();
-        return captureWithPortal(QDBusConnection::sessionBus(), geometries, error);
+        // Своё соединение, а не общее sessionBus(): портал определяет идентификатор приложения один раз на соединение,
+        // при первом вызове (а портал ≥ 1.19 принимает Register только первым вызовом), а Qt мог уже обращаться
+        // к порталу через общее соединение. Закрывается после снимка на любом пути выхода.
+        const QString name = QStringLiteral("pinch-portal");
+        struct Disconnect {
+            const QString& name;
+            ~Disconnect() { QDBusConnection::disconnectFromBus(name); }
+        } disconnect{name};
+        return captureWithPortal(QDBusConnection::connectToBus(QDBusConnection::SessionBus, name), geometries, error);
     };
     return captureScreensWith(order, fns, errors, used);
 }

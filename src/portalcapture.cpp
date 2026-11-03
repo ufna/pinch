@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QImage>
 #include <QRandomGenerator>
+#include <QThread>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
@@ -53,7 +54,29 @@ void closeRequests(QDBusConnection& bus, const QStringList& paths)
     }
 }
 
+// /proc/self/cgroup — одна-две короткие строки; пустой массив, если прочитать не удалось.
+QByteArray readSelfCgroup()
+{
+    QFile file(QStringLiteral("/proc/self/cgroup"));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Unbuffered))
+        return {};
+    return file.read(4096);
+}
+
 } // namespace
+
+bool awaitingLauncherScope(const QByteArray& procSelfCgroup)
+{
+    for (const QByteArray& line : procSelfCgroup.split('\n')) {
+        if (!line.startsWith("0::"))
+            continue; // строки cgroup v1 не важны: юнит systemd виден в иерархии v2
+        const QByteArray path = line.mid(3);
+        const QByteArray leaf = path.mid(path.lastIndexOf('/') + 1);
+        return leaf == "org.gnome.SettingsDaemon.MediaKeys.service" || leaf == "org.gnome.Shell@wayland.service"
+            || leaf == "org.gnome.Shell@x11.service";
+    }
+    return false;
+}
 
 bool shouldDeletePortalFile(const QString& path, qint64 requestStartSecs)
 {
@@ -84,6 +107,16 @@ std::optional<Capture> captureWithPortal(QDBusConnection bus, const QVector<QRec
         return fail(qtTrId("error.capture.portal.no_screens"));
     if (!bus.isConnected())
         return fail(qtTrId("error.capture.portal.call_failed").arg(bus.lastError().message()));
+
+    // 0. Портал 1.18 (без Registry) берёт идентификатор приложения из юнита systemd процесса. Лаунчеры GNOME
+    // переносят запущенный процесс в app-gnome-<id>-<pid>.scope асинхронно, через несколько мс. До переноса
+    // идентификатор пустой: GNOME тогда показывает общий диалог, и согласие в нём разрешает снимки ВСЕМ процессам
+    // без app-scope. Поэтому недолго ждём переноса, чтобы портал видел стабильный идентификатор; затем — как есть.
+    {
+        const QDeadlineTimer scopeDeadline(300);
+        while (awaitingLauncherScope(readSelfCgroup()) && !scopeDeadline.hasExpired())
+            QThread::msleep(5);
+    }
 
     // 1. Регистрация приложения: интерфейс org.freedesktop.host.portal.Registry у самого портала (xdg-desktop-portal
     // ≥ 1.19). Идентификатор (имя .desktop) нужен окружению, чтобы хранить разрешение на снимки. Должна быть первым

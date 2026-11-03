@@ -23,6 +23,36 @@ private slots:
                  QStringLiteral("/org/freedesktop/portal/desktop/request/1_42/pinch7"));
     }
 
+    // Лаунчеры GNOME: процесс ещё в их юните — ждём переноса в app-scope.
+    void launcherScopeDetected()
+    {
+        const QByteArray base("0::/user.slice/user-1000.slice/user@1000.service/session.slice/");
+        QVERIFY(awaitingLauncherScope(base + "org.gnome.SettingsDaemon.MediaKeys.service\n"));
+        QVERIFY(awaitingLauncherScope(base + "org.gnome.SettingsDaemon.MediaKeys.service")); // без перевода строки
+        QVERIFY(awaitingLauncherScope(base + "org.gnome.Shell@wayland.service\n"));
+        QVERIFY(awaitingLauncherScope(base + "org.gnome.Shell@x11.service\n"));
+        // Гибридный режим: строки v1 рядом со строкой v2.
+        QVERIFY(awaitingLauncherScope("12:cpu,cpuacct:/user.slice\n1:name=systemd:/user.slice\n" + base
+                                      + "org.gnome.SettingsDaemon.MediaKeys.service\n"));
+    }
+
+    void otherScopesNotAwaited()
+    {
+        const QByteArray app("0::/user.slice/user-1000.slice/user@1000.service/app.slice/");
+        QVERIFY(!awaitingLauncherScope(app + "app-gnome-pinch-123.scope\n"));
+        QVERIFY(!awaitingLauncherScope(app + "app-gnome-io.github.ufna.pinch-123.scope\n"));
+        QVERIFY(!awaitingLauncherScope(app + "vte-spawn-0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.scope\n"));
+        // Имя лишь как подстрока последнего компонента или как промежуточный компонент.
+        QVERIFY(!awaitingLauncherScope(app + "foo-org.gnome.SettingsDaemon.MediaKeys.service\n"));
+        QVERIFY(!awaitingLauncherScope(app + "org.gnome.Shell@wayland.service.bak\n"));
+        QVERIFY(!awaitingLauncherScope(app + "org.gnome.Shell@wayland.service/child.scope\n"));
+        // Только cgroup v1 (нет строки «0::»), даже если юнит лаунчера виден в name=systemd.
+        QVERIFY(!awaitingLauncherScope(
+            "1:name=systemd:/user.slice/user@1000.service/session.slice/org.gnome.SettingsDaemon.MediaKeys.service\n"));
+        QVERIFY(!awaitingLauncherScope("0::/\n"));
+        QVERIFY(!awaitingLauncherScope(QByteArray()));
+    }
+
     void safeDeleteFreshOwnFile()
     {
         QTemporaryDir dir;
@@ -72,6 +102,38 @@ private slots:
         QVERIFY2(cap.has_value(), qPrintable(error));
         QCOMPARE(cap->image.pixel(0, 0), qRgb(0, 0, 0xff));
         QVERIFY(!QFile::exists(img)); // свежий свой файл удалён
+        fake.terminate();
+        fake.waitForFinished(3000);
+    }
+
+    // Как в capturebackend: снимок на своём именованном соединении, которое закрывается после снимка. Response
+    // приходит через локальный цикл и на таком соединении; после disconnectFromBus то же имя даёт новое соединение
+    // (новое уникальное имя), так что для портала Register снова первый вызов на соединении.
+    void capturesOnOwnNamedConnection()
+    {
+        QTemporaryDir dir;
+        const QString img = dir.filePath(QStringLiteral("portal.png"));
+        DBusTestBus bus;
+        QVERIFY(bus.start());
+        QProcess fake;
+        QVERIFY(bus.startService(fake, QStringLiteral(FAKE_PORTAL_PATH), {QStringLiteral("ok"), img},
+                                 QStringLiteral("org.freedesktop.portal.Desktop")));
+        const QString name = QStringLiteral("pinch-portal-test");
+        QStringList uniqueNames;
+        for (int i = 0; i < 2; ++i) {
+            QString error;
+            std::optional<Capture> cap;
+            {
+                const QDBusConnection conn = QDBusConnection::connectToBus(bus.address(), name);
+                uniqueNames << conn.baseService();
+                cap = captureWithPortal(conn, {QRect(0, 0, 4, 2)}, &error);
+            }
+            QDBusConnection::disconnectFromBus(name);
+            QVERIFY2(cap.has_value(), qPrintable(error));
+            QCOMPARE(cap->image.pixel(0, 0), qRgb(0, 0, 0xff));
+        }
+        QVERIFY(!uniqueNames[0].isEmpty());
+        QVERIFY(uniqueNames[0] != uniqueNames[1]);
         fake.terminate();
         fake.waitForFinished(3000);
     }
