@@ -63,7 +63,6 @@ private:
 
     void setSelection(const QRect& selection);
     void setTool(Tool tool);
-    void applyDefaultTool(); // первое непустое выделение: включить карандаш, если инструмент не выбирали
     void setColor(const QColor& color);
     void setThickness(int thickness);
     void undo();
@@ -98,8 +97,7 @@ private:
     QImage m_dimmed; // снимок с затемнением — фон вне выделения
     QString m_saveDir;
     Style m_style;
-    Tool m_tool = Tool::None;
-    bool m_defaultToolApplied = false; // умолчательный инструмент уже применён или пользователь выбрал свой
+    Tool m_tool = Tool::None; // перемещение и изменение размера выделения
     Document m_document;
     QRect m_selection;
     QRect m_previousSelection; // выделение на момент прошлого updateViews: при выделении перерисовывается только разница

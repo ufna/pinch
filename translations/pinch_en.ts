@@ -11,6 +11,10 @@
         <source>Drag to select · Esc to cancel</source>
         <translation>Drag to select · Esc to cancel</translation>
     </message>
+    <message id="toolbar.tool.move">
+        <source>Move selection (V)</source>
+        <translation>Move selection (V)</translation>
+    </message>
     <message id="toolbar.tool.pen">
         <source>Pen (P)</source>
         <translation>Pen (P)</translation>

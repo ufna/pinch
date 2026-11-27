@@ -124,17 +124,9 @@ void OverlayController::setSelection(const QRect& selection)
 void OverlayController::setTool(Tool tool)
 {
     commitText();
-    m_defaultToolApplied = true; // любой выбор (клавиша, панель, умолчание) отменяет дальнейший умолчательный выбор
     m_tool = tool;
     m_toolbar->setTool(tool);
     updateCursor(QCursor::pos() - m_capture.origin);
-}
-
-void OverlayController::applyDefaultTool()
-{
-    if (m_defaultToolApplied || m_selection.isEmpty())
-        return;
-    setTool(Tool::Pen);
 }
 
 void OverlayController::setColor(const QColor& color)
@@ -594,7 +586,7 @@ void OverlayController::mousePress(QPoint pos, Qt::MouseButton button, Qt::Keybo
     }
     const Handle handle = hitTestHandle(m_selection, pos, kHandleTolerance);
     if (handle == Handle::None) {
-        // Вне выделения: без инструмента — новое выделение (аннотации остаются), с инструментом — ничего.
+        // В режиме перемещения жест вне рамки начинает новое выделение, сохраняя аннотации.
         if (m_tool == Tool::None) {
             m_drag = Drag::Selecting;
             setSelection(QRect());
@@ -676,10 +668,9 @@ void OverlayController::mouseRelease(QPoint pos, Qt::MouseButton button, Qt::Key
             setSelection(screenAt(pos));
         else
             setSelection(rectFromPoints(m_pressPos, pos).intersected(bounds()));
-        applyDefaultTool(); // выделение зафиксировано отпусканием кнопки
-    }
-    else if (drag == Drag::Drawing)
+    } else if (drag == Drag::Drawing) {
         finishAnnotation();
+    }
     updateToolbar();
     updateCursor(pos);
 }
@@ -740,7 +731,7 @@ void OverlayController::keyPress(QKeyEvent* event)
             return;
         case Qt::Key_A:
             setSelection(bounds());
-            applyDefaultTool();
+            updateCursor(QCursor::pos() - m_capture.origin);
             return;
         default:
             return;

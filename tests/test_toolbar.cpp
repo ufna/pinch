@@ -45,7 +45,7 @@ private slots:
         QVERIFY(!button(tb, "tool-pen")->isChecked());
     }
 
-    void clickActiveToolDeselects()
+    void clickActiveDrawingToolReturnsToMove()
     {
         Toolbar tb;
         tb.setTool(Tool::Arrow);
@@ -54,12 +54,15 @@ private slots:
         button(tb, "tool-arrow")->click();
         QCOMPARE(got, Tool::None);
         QVERIFY(!button(tb, "tool-arrow")->isChecked());
+        QVERIFY(button(tb, "tool-move")->isChecked());
     }
 
     void setToolChecksOnlyOne()
     {
         Toolbar tb;
+        QVERIFY(button(tb, "tool-move")->isChecked());
         tb.setTool(Tool::Pen);
+        QVERIFY(!button(tb, "tool-move")->isChecked());
         QVERIFY(button(tb, "tool-pen")->isChecked());
         tb.setTool(Tool::Pixelate);
         QVERIFY(!button(tb, "tool-pen")->isChecked());
@@ -121,7 +124,7 @@ private slots:
         Toolbar tb;
         QCOMPARE(tb.focusPolicy(), Qt::NoFocus);
         const auto buttons = tb.findChildren<QToolButton*>();
-        QCOMPARE(buttons.size(), 9 + 8 + 5 + 2 + 4);
+        QCOMPARE(buttons.size(), 10 + 8 + 5 + 2 + 4);
         for (QToolButton* b : buttons)
             QCOMPARE(b->focusPolicy(), Qt::NoFocus);
         QCOMPARE(slider(tb)->focusPolicy(), Qt::NoFocus);
@@ -177,8 +180,8 @@ private slots:
         tb.adjustSize();
         tb.layout()->activate();
         const auto y = [&](const char* name) { return button(tb, name)->mapTo(&tb, QPoint()).y(); };
-        const int toolsY = y("tool-pen");
-        for (const char* n : {"tool-marker", "tool-line", "tool-arrow", "tool-rect", "tool-ellipse", "tool-text",
+        const int toolsY = y("tool-move");
+        for (const char* n : {"tool-pen", "tool-marker", "tool-line", "tool-arrow", "tool-rect", "tool-ellipse", "tool-text",
                               "tool-counter", "tool-pixelate"})
             QCOMPARE(y(n), toolsY);
         const int colorsY = y("color-0");

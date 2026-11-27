@@ -290,6 +290,8 @@ private slots:
         drag(e, {10, 10}, {110, 60});
         QCOMPARE(e.ctl.selection(), QRect(10, 10, 101, 51));
         QVERIFY(e.ctl.toolbar()->isVisible());
+        QCOMPARE(e.ctl.tool(), Tool::None);
+        QVERIFY(e.ctl.toolbar()->findChild<QToolButton*>(QStringLiteral("tool-move"))->isChecked());
     }
 
     void selectionRepaintsOnlyChangedStrips()
@@ -556,6 +558,7 @@ private slots:
         Env e;
         click(e, {500, 100});
         QCOMPARE(e.ctl.selection(), QRect(400, 0, 400, 200));
+        QCOMPARE(e.ctl.tool(), Tool::None);
     }
 
     void noViewCoversDeadZone()
@@ -588,8 +591,7 @@ private slots:
         QCOMPARE(e.ctl.selection(), QRect(400, 0, 400, 200));
         QCOMPARE(e.ctl.toolbar()->parentWidget(), e.view(1));
         QVERIFY(e.ctl.toolbar()->isVisible());
-        QTest::keyClick(e.view(), Qt::Key_V);
-        drag(e, {10, 10}, {300, 250}); // вне выделения без инструмента — новое выделение на первом мониторе
+        drag(e, {10, 10}, {300, 250}); // новое выделение на первом мониторе
         QCOMPARE(e.ctl.selection(), QRect(10, 10, 291, 241));
         QCOMPARE(e.ctl.toolbar()->parentWidget(), e.view(0));
         QVERIFY(e.ctl.toolbar()->isVisible());
@@ -599,11 +601,10 @@ private slots:
     {
         Env e;
         drag(e, {10, 10}, {110, 60});
+        QTest::keyClick(e.view(1), Qt::Key_P);
         QCOMPARE(e.ctl.tool(), Tool::Pen);
         QTest::keyClick(e.view(1), Qt::Key_V);
         QCOMPARE(e.ctl.tool(), Tool::None);
-        QTest::keyClick(e.view(1), Qt::Key_P);
-        QCOMPARE(e.ctl.tool(), Tool::Pen);
     }
 
     void copyEmittedBeforeHide()
@@ -662,15 +663,16 @@ private slots:
         Env e;
         QTest::keyClick(e.view(), Qt::Key_A, Qt::ControlModifier);
         QCOMPARE(e.ctl.selection(), QRect(0, 0, 800, 300));
+        QCOMPARE(e.ctl.tool(), Tool::None);
     }
 
-    void moveSelection()
+    void moveSelectionByDefault()
     {
         Env e;
         drag(e, {10, 10}, {110, 60});
-        QTest::keyClick(e.view(), Qt::Key_V); // после выделения активен карандаш: для перемещения нужен V
         drag(e, {50, 30}, {70, 40});
         QCOMPARE(e.ctl.selection(), QRect(30, 20, 101, 51));
+        QVERIFY(e.ctl.document().annotations().isEmpty());
     }
 
     void resizeByCorner()
@@ -685,9 +687,9 @@ private slots:
     {
         Env e;
         drag(e, {10, 10}, {110, 60});
-        QTest::keyClick(e.view(), Qt::Key_V); // с инструментом клик вне выделения ничего не делает
         drag(e, {200, 100}, {300, 200});
         QCOMPARE(e.ctl.selection(), QRect(200, 100, 101, 101));
+        QCOMPARE(e.ctl.tool(), Tool::None);
     }
 
     void toolKeys()
@@ -706,50 +708,6 @@ private slots:
         }
     }
 
-    void penActiveAfterSelection()
-    {
-        Env e;
-        QCOMPARE(e.ctl.tool(), Tool::None);
-        drag(e, {10, 10}, {110, 60});
-        QCOMPARE(e.ctl.tool(), Tool::Pen);
-        QVERIFY(e.ctl.toolbar()->findChild<QToolButton*>(QStringLiteral("tool-pen"))->isChecked());
-    }
-
-    void dragInsideDrawsAfterSelection()
-    {
-        Env e;
-        drag(e, {10, 10}, {300, 200});
-        const QRect sel = e.ctl.selection();
-        drag(e, {50, 50}, {100, 80});
-        QCOMPARE(e.ctl.document().annotations().size(), 1);
-        QCOMPARE(e.ctl.document().annotations().at(0).tool, Tool::Pen);
-        QCOMPARE(e.ctl.selection(), sel);
-    }
-
-    void penNotForcedAfterUserChoseNone()
-    {
-        Env e;
-        drag(e, {10, 10}, {110, 60});
-        QTest::keyClick(e.view(), Qt::Key_V);
-        drag(e, {200, 100}, {300, 200});
-        QCOMPARE(e.ctl.selection(), QRect(200, 100, 101, 101));
-        QCOMPARE(e.ctl.tool(), Tool::None);
-    }
-
-    void ctrlAAlsoSelectsPen()
-    {
-        Env e;
-        QTest::keyClick(e.view(), Qt::Key_A, Qt::ControlModifier);
-        QCOMPARE(e.ctl.tool(), Tool::Pen);
-    }
-
-    void clickScreenAlsoSelectsPen()
-    {
-        Env e;
-        click(e, {500, 100});
-        QCOMPARE(e.ctl.tool(), Tool::Pen);
-    }
-
     void toolKeysIgnoredWithoutSelection()
     {
         Env e;
@@ -763,13 +721,14 @@ private slots:
         drag(e, {10, 10}, {110, 60});
         e.ctl.toolbar()->findChild<QToolButton*>(QStringLiteral("tool-rect"))->click();
         QCOMPARE(e.ctl.tool(), Tool::Rect);
+        e.ctl.toolbar()->findChild<QToolButton*>(QStringLiteral("tool-move"))->click();
+        QCOMPARE(e.ctl.tool(), Tool::None);
     }
 
     void cyrillicLayoutHotkeys()
     {
         Env e;
         drag(e, {10, 10}, {110, 60});
-        QTest::keyClick(e.view(), Qt::Key_V); // сбросить умолчательный карандаш, чтобы проверка ловила отображение «З» → P
         QCOMPARE(e.ctl.tool(), Tool::None);
         rawKey(e.view(), 0x0417, Qt::NoModifier, 33, QStringLiteral("з"));
         QCOMPARE(e.ctl.tool(), Tool::Pen);
@@ -987,8 +946,10 @@ private slots:
     {
         Env e;
         drag(e, {10, 10}, {300, 200});
+        const QRect selection = e.ctl.selection();
         QTest::keyClick(e.view(), Qt::Key_P);
         drag(e, {50, 50}, {100, 80});
+        QCOMPARE(e.ctl.selection(), selection);
         QCOMPARE(e.ctl.document().annotations().size(), 1);
         QCOMPARE(e.ctl.document().annotations().at(0).tool, Tool::Pen);
         QCOMPARE(e.ctl.document().annotations().at(0).points.size(), 3);

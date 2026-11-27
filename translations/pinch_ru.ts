@@ -11,6 +11,10 @@
         <source>Drag to select · Esc to cancel</source>
         <translation>Выделите область · Esc — отмена</translation>
     </message>
+    <message id="toolbar.tool.move">
+        <source>Move selection (V)</source>
+        <translation>Перемещение выделения (V)</translation>
+    </message>
     <message id="toolbar.tool.pen">
         <source>Pen (P)</source>
         <translation>Карандаш (P)</translation>

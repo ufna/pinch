@@ -23,6 +23,7 @@ struct ToolDef {
 };
 
 const ToolDef kTools[] = {
+    {Tool::None, "tool-move", "✥", QT_TRID_NOOP("toolbar.tool.move")},
     {Tool::Pen, "tool-pen", "✎", QT_TRID_NOOP("toolbar.tool.pen")},
     {Tool::Marker, "tool-marker", "▮", QT_TRID_NOOP("toolbar.tool.marker")},
     {Tool::Line, "tool-line", "╱", QT_TRID_NOOP("toolbar.tool.line")},
@@ -71,7 +72,7 @@ Toolbar::Toolbar(QWidget* parent)
         b->setCheckable(true);
         const Tool tool = def.tool;
         connect(b, &QToolButton::clicked, this, [this, tool] {
-            // Повторное нажатие активного инструмента выключает его.
+            // Повторное нажатие рисующего инструмента возвращает к перемещению.
             const Tool next = tool == m_tool ? Tool::None : tool;
             setTool(next);
             emit toolChosen(next);

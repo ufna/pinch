@@ -42,7 +42,7 @@ which is also the fallback everywhere else.
   <tr>
     <td width="42%" valign="middle">
       <h3>Select in one motion</h3>
-      <p>Press the hotkey and drag. A click takes the whole monitor, <b>Ctrl+A</b> takes all of them. The size is shown as you go; drag the handles or press <b>V</b> to move and resize.</p>
+      <p>Press the hotkey and drag. A click takes the whole monitor, <b>Ctrl+A</b> takes all of them. Drag inside the selection to move it, or drag its handles to resize it. Press <b>V</b> to return to this mode after drawing.</p>
     </td>
     <td width="58%">
       <a href="docs/assets/readme/select.webp"><img src="docs/assets/readme/select.webp" alt="A terminal window being selected, with the size label and the rest of the screen dimmed" width="640" /></a>
@@ -128,7 +128,7 @@ after a source install it is `~/.local/bin/pinch`.
 | Mouse | Select an area; click = whole monitor |
 | Ctrl+A | Select all monitors |
 | P M L A R E T N B | Pen, marker, line, arrow, rectangle, ellipse, text, number, pixelate |
-| V | Move / resize the selection (drag outside it to start a new one) |
+| V | Return to the default move mode (drag outside the selection to start a new one) |
 | Shift while drawing | 45° lines, squares and circles |
 | 1 – 5 | Line width presets; mouse wheel changes it by 1 |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
