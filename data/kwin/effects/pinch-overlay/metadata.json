@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Id": "pinch-overlay",
+        "Name": "Pinch Overlay",
+        "Name[ru]": "Оверлей Pinch",
+        "Description": "Skip the opening animation for the Pinch screenshot overlay.",
+        "Description[ru]": "Убирает анимацию появления оверлея Pinch.",
+        "Category": "Appearance",
+        "EnabledByDefault": false,
+        "License": "MIT"
+    },
+    "X-KDE-Ordering": 59,
+    "X-Plasma-API": "javascript"
+}

@@ -114,6 +114,7 @@ target_compile_definitions(pinch PRIVATE PINCH_VERSION="${PROJECT_VERSION}")
 # Все пути установки — через GNUInstallDirs: бинарь и Exec в .desktop берут один и тот же CMAKE_INSTALL_BINDIR.
 install(TARGETS pinch RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY data/icons/hicolor DESTINATION ${CMAKE_INSTALL_DATADIR}/icons)
+install(DIRECTORY data/kwin/effects/pinch-overlay DESTINATION ${CMAKE_INSTALL_DATADIR}/kwin/effects)
 # Exec — абсолютный путь: по нему KWin сопоставляет процесс с .desktop (X-KDE-DBUS-Restricted-Interfaces).
 # build/<id>.desktop — для проверки (desktop-file-validate) с префиксом времени конфигурации;
 # при установке файл генерируется заново с настоящим префиксом (`cmake --install --prefix …`), затем ставится как обычный.

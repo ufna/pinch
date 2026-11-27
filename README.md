@@ -121,6 +121,12 @@ after a source install it is `~/.local/bin/pinch`.
 - **Hyprland:** `bind = SUPER SHIFT, S, exec, /usr/bin/pinch`
 - **Sway:** `bindsym $mod+Shift+s exec /usr/bin/pinch`
 
+### KDE Plasma 6 overlay animation
+
+The source build installs the optional **Pinch Overlay** effect. To skip the opening animation for
+the Pinch overlay, open **Desktop Effects** in System Settings (`kcmshell6 kcm_kwin_effects`),
+enable **Pinch Overlay** and apply. The effect starts disabled.
+
 ## Keys
 
 | Key | Action |
