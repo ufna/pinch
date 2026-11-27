@@ -4,8 +4,8 @@
         "Id": "pinch-overlay",
         "Name": "Pinch Overlay",
         "Name[ru]": "Оверлей Pinch",
-        "Description": "Skip the opening animation for the Pinch screenshot overlay.",
-        "Description[ru]": "Убирает анимацию появления оверлея Pinch.",
+        "Description": "Skip opening and closing animations for the Pinch screenshot overlay.",
+        "Description[ru]": "Убирает анимации появления и скрытия оверлея Pinch.",
         "Category": "Appearance",
         "EnabledByDefault": false,
         "License": "MIT"

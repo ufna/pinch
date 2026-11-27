@@ -123,9 +123,9 @@ after a source install it is `~/.local/bin/pinch`.
 
 ### KDE Plasma 6 overlay animation
 
-The source build installs the optional **Pinch Overlay** effect. To skip the opening animation for
-the Pinch overlay, open **Desktop Effects** in System Settings (`kcmshell6 kcm_kwin_effects`),
-enable **Pinch Overlay** and apply. The effect starts disabled.
+The source build installs the optional **Pinch Overlay** effect. To skip the opening and closing
+animations for the Pinch overlay, open **Desktop Effects** in System Settings
+(`kcmshell6 kcm_kwin_effects`), enable **Pinch Overlay** and apply. The effect starts disabled.
 
 ## Keys
 
