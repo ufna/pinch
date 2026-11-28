@@ -10,6 +10,8 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
+from arch_recipe import source_recipe
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "ufna/pinch"
@@ -25,7 +27,7 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def binary_recipe(tag, work):
+def release_recipes(tag, work):
     version = tag[1:]
     release = json.loads(output("gh", "api", f"repos/{REPO}/releases/tags/{tag}"))
     require(release["tag_name"] == tag and not release["draft"] and not release["prerelease"],
@@ -37,16 +39,25 @@ def binary_recipe(tag, work):
             f"{tag} must have one Arch x86_64 package and SHA256SUMS")
     name = binaries[0]
     pkgrel = pattern.fullmatch(name)[1]
-    subprocess.run(["gh", "release", "download", tag, "--repo", REPO, "--dir", str(work),
-                    "--pattern", name, "--pattern", "SHA256SUMS"], check=True)
-    archive = work / name
-    with archive.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    listed = [match[1] for line in (work / "SHA256SUMS").read_text().splitlines()
-              if (match := re.fullmatch(rf"([a-f0-9]{{64}}) [ *]{re.escape(name)}", line))]
-    require(listed == [digest] and assets[name]["digest"] == f"sha256:{digest}",
-            f"SHA256SUMS or the GitHub asset digest does not match {name}")
+    source_archive = f"pinch-{version}.tar.gz"
+    download = ["gh", "release", "download", tag, "--repo", REPO, "--dir", str(work),
+                "--pattern", name, "--pattern", "SHA256SUMS"]
+    if source_archive in assets:
+        download += ["--pattern", source_archive]
+    subprocess.run(download, check=True)
+    checksums = (work / "SHA256SUMS").read_text().splitlines()
 
+    def verified_digest(asset):
+        with (work / asset).open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        listed = [match[1] for line in checksums
+                  if (match := re.fullmatch(rf"([a-f0-9]{{64}}) [ *]{re.escape(asset)}", line))]
+        require(listed == [digest] and assets[asset]["digest"] == f"sha256:{digest}",
+                f"SHA256SUMS or the GitHub asset digest does not match {asset}")
+        return digest
+
+    archive = work / name
+    digest = verified_digest(name)
     fields = {}
     for line in output("bsdtar", "-xOf", str(archive), ".PKGINFO").splitlines():
         key, separator, value = line.partition(" = ")
@@ -58,8 +69,18 @@ def binary_recipe(tag, work):
     dependencies = fields.get("depend", [])
     require(dependencies, f"No dependencies listed in {name}")
     template = (ROOT / "packaging/aur/PKGBUILD.bin.in").read_text()
-    return (template.replace("@VERSION@", version).replace("@PKGREL@", pkgrel)
-            .replace("@SHA256@", digest).replace("@DEPENDS@", shlex.join(dependencies)))
+    binary = (template.replace("@VERSION@", version).replace("@PKGREL@", pkgrel)
+              .replace("@SHA256@", digest).replace("@DEPENDS@", shlex.join(dependencies)))
+    if source_archive in assets:
+        stable = source_recipe(version, "$url/releases/download/v$pkgver/pinch-$pkgver.tar.gz",
+                               verified_digest(source_archive), conflicts=True)
+    else:
+        require(tag == "v0.1.0", f"{tag} must include {source_archive}")
+        stable = (ROOT / "packaging/arch/PKGBUILD").read_text()
+        stable = stable.replace("\nsource=", "\nconflicts=('pinch-bin' 'pinch-git')\nsource=", 1)
+    stable = re.sub(r"^# Maintainer:.*$", "# Maintainer: Vladimir Alyamkin <ufna@ufna.dev>",
+                    stable, count=1, flags=re.MULTILINE)
+    return stable, binary
 
 
 def prepare(tag, destination):
@@ -67,17 +88,14 @@ def prepare(tag, destination):
         work = Path(temp)
         for package in PACKAGES:
             (work / package).mkdir()
-        stable = (ROOT / "packaging/arch/PKGBUILD").read_text()
-        stable = re.sub(r"^# Maintainer:.*$", "# Maintainer: Vladimir Alyamkin <ufna@ufna.dev>",
-                        stable, count=1, flags=re.MULTILINE)
-        stable = stable.replace("\nsource=", "\nconflicts=('pinch-bin' 'pinch-git')\nsource=", 1)
+        stable, binary = release_recipes(tag, work)
         (work / "pinch/PKGBUILD").write_text(stable)
         source_info = output("makepkg", "--printsrcinfo", cwd=work / "pinch")
         require(f"\tpkgver = {tag[1:]}\n" in source_info,
                 f"Update packaging/arch/PKGBUILD to {tag[1:]} first")
         require(re.search(r"^\s*sha256sums = [a-f0-9]{64}$", source_info, re.MULTILINE),
                 "The stable source recipe needs a pinned SHA-256")
-        (work / "pinch-bin/PKGBUILD").write_text(binary_recipe(tag, work))
+        (work / "pinch-bin/PKGBUILD").write_text(binary)
         shutil.copyfile(ROOT / "packaging/aur/PKGBUILD.git", work / "pinch-git/PKGBUILD")
 
         for package in ("pinch", "pinch-bin"):

@@ -23,10 +23,10 @@
   <kbd><img src="https://www.google.com/s2/favicons?domain=x.org&amp;sz=64" alt="" width="16" valign="middle" /> X11</kbd>
 </p>
 
-pinch takes a screenshot the moment you press its hotkey. Drag over the part you
-need and the pen is already in your hand: add arrows, boxes, numbered steps or a
-note, pixelate anything private, then press **Ctrl+C**. Inspired by Flameshot,
-written from scratch as a small C++/Qt 6 codebase.
+Pinch captures the screen the moment you press its hotkey. Drag to select an
+area and drag again to move it. Add arrows, boxes, numbered steps or a note,
+pixelate anything private, then press **Ctrl+C**. Pinch is a small C++/Qt 6
+application inspired by Flameshot.
 
 On Wayland pinch captures through the compositor itself: **KWin** on KDE Plasma,
 **wlr-screencopy** on Hyprland and Sway. GNOME goes through the desktop portal,
@@ -68,22 +68,36 @@ which is also the fallback everywhere else.
   </tr>
 </table>
 
-**Ctrl+C** or **Enter** copies the selection with your drawings. **Ctrl+S** saves a
-PNG to `~/Pictures/Screenshots`, **Ctrl+Shift+S** asks where. After copying, pinch
+**Enter** saves the selection as a PNG and copies it with your drawings. **Ctrl+C** copies,
+**Ctrl+S** saves, and **Ctrl+Shift+S** asks where. The desktop notification shows the filename,
+its folder and an **Open** action. Plasma also shows a preview. After copying, pinch
 stays in the background only until something else takes the clipboard.
 
 ## Install
 
-Packages for **Arch Linux** and **Ubuntu 24.04 / 26.04** are on the
-[releases page](https://github.com/ufna/pinch/releases/latest). Download the one for your system, then:
+### Arch Linux
+
+```bash
+yay -S pinch-bin
+```
+
+Choose one AUR package from [`pinch-bin`](https://aur.archlinux.org/packages/pinch-bin)
+for the prebuilt x86_64 release, [`pinch`](https://aur.archlinux.org/packages/pinch)
+to compile the release, or [`pinch-git`](https://aur.archlinux.org/packages/pinch-git)
+to compile the current `main` branch.
+
+### Release downloads
+
+Download the Arch or Ubuntu package from [GitHub Releases](https://github.com/ufna/pinch/releases/latest).
 
 ```bash
 sudo pacman -U pinch-*-x86_64.pkg.tar.zst            # Arch
-sudo apt install ./pinch_*_ubuntu24.04_amd64.deb     # Ubuntu 24.04 (26.04: the ubuntu26.04 file)
+sudo apt install ./pinch_*_ubuntu24.04_amd64.deb     # Ubuntu 24.04
+sudo apt install ./pinch_*_ubuntu26.04_amd64.deb     # Ubuntu 26.04
 ```
 
-They install `/usr/bin/pinch`, the icon and a menu entry. On Arch you can also build the package
-yourself with `makepkg -si` in `packaging/arch`.
+The packages install `/usr/bin/pinch` and the **Pinch** and **Pinch Tray** menu
+entries. The release includes `SHA256SUMS` to verify the downloads.
 
 ### Build from source
 
@@ -96,7 +110,7 @@ sudo apt install qt6-base-dev qt6-wayland qt6-tools-dev qt6-l10n-tools libwaylan
 Arch:
 
 ```bash
-sudo pacman -S qt6-base qt6-wayland qt6-tools wayland cmake gcc noto-fonts
+sudo pacman -S qt6-base qt6-wayland qt6-tools wayland cmake gcc noto-fonts kstatusnotifieritem
 ```
 
 Build and install:
@@ -117,13 +131,27 @@ after a source install it is `~/.local/bin/pinch`.
 
 - **GNOME:** Settings → Keyboard → Custom Shortcuts. If you already have a custom shortcut,
   `scripts/set-gnome-shortcut.sh /usr/bin/pinch` points the first one at pinch.
-- **KDE Plasma:** System Settings → Keyboard → Shortcuts → Add New → Application → pinch.
+- **KDE Plasma** — System Settings → Keyboard → Shortcuts → Add New → Application → pinch. To use
+  **Print** or **Meta+Shift+S**, reassign the key if Plasma reports a shortcut conflict with Spectacle.
 - **Hyprland:** `bind = SUPER SHIFT, S, exec, /usr/bin/pinch`
 - **Sway:** `bindsym $mod+Shift+s exec /usr/bin/pinch`
 
+### System tray
+
+Open **Pinch Tray** from the application menu or run `pinch --tray`. Left-click the tray icon to
+capture an area. Right-click to open **Settings**. **Image Saving** sets the screenshot folder
+and filename template. **Annotations** sets the color and line width. **About** shows the current
+version and links to GitHub. Hover over the tray icon to see the version.
+
+The default folder is `~/Pictures/Screenshots`. The default filename template is
+`Screenshot_<yyyy><MM><dd>_<HH><mm><ss>`, for example
+`Screenshot_20261128_142005.png`. Use `<yy>` for a two-digit year, `<hh>` for the 12-hour clock,
+or `<#>` for a sequence number. `<###>` pads the number to three digits. If a dated name is already
+taken, pinch adds `-1`, `-2`, and so on.
+
 ### KDE Plasma 6 overlay animation
 
-The source build installs the optional **Pinch Overlay** effect. To skip the opening and closing
+Pinch installs the optional **Pinch Overlay** effect. To skip the opening and closing
 animations for the Pinch overlay, open **Desktop Effects** in System Settings
 (`kcmshell6 kcm_kwin_effects`), enable **Pinch Overlay** and apply. The effect starts disabled.
 
@@ -138,12 +166,23 @@ animations for the Pinch overlay, open **Desktop Effects** in System Settings
 | Shift while drawing | 45° lines, squares and circles |
 | 1 – 5 | Line width presets; mouse wheel changes it by 1 |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
-| Ctrl+C or Enter | Copy to clipboard |
-| Ctrl+S | Save to ~/Pictures/Screenshots |
+| Enter | Save to the screenshot folder and copy to clipboard |
+| Ctrl+C | Copy to clipboard |
+| Ctrl+S | Save to the screenshot folder |
 | Ctrl+Shift+S | Save as… |
 | Esc | Finish text / close |
 
 Hotkeys work in any keyboard layout. The interface follows the system language (English or Russian).
+
+## Development
+
+Run `ctest --test-dir build --output-on-failure` after building. The
+[Build and test workflow](.github/workflows/build.yml) runs the test suite and builds packages
+for Arch Linux, Ubuntu 24.04 and Ubuntu 26.04 on pull requests and pushes to `main`.
+
+The manually dispatched [Release workflow](.github/workflows/release.yml) uses the version in
+`CMakeLists.txt`. It builds and tests the packages, verifies the release downloads and publishes
+them on GitHub. It can then update the three [AUR packages](packaging/aur/README.md).
 
 ## Notes
 

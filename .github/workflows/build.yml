@@ -1,0 +1,63 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  arch:
+    name: Arch Linux
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 25
+    steps:
+      - run: pacman -Syu --noconfirm --needed git python dbus
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test the Arch package
+        run: |
+          useradd --create-home builder
+          echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+          chmod 440 /etc/sudoers.d/builder
+          build_dir=$(mktemp -d "$RUNNER_TEMP/pinch-arch.XXXXXXXX")
+          chown builder "$build_dir"
+          chmod 755 "$build_dir"
+          runuser -u builder -- git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          export CMAKE_BUILD_PARALLEL_LEVEL=4
+          runuser -u builder -- python scripts/build-arch.py "$build_dir/assets"
+          echo "arch_assets=$build_dir/assets" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pinch-arch
+          path: ${{ env.arch_assets }}
+          if-no-files-found: error
+          compression-level: 0
+
+  ubuntu:
+    name: Ubuntu ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['24.04', '26.04']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test the Debian package
+        env:
+          PINCH_DEB_IMAGE: ubuntu:${{ matrix.version }}
+        run: scripts/build-deb.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pinch-ubuntu-${{ matrix.version }}
+          path: dist/*.deb
+          if-no-files-found: error
+          compression-level: 0

@@ -1,0 +1,55 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Markdown release notes
+        type: string
+        required: true
+      publish_aur:
+        description: Update the three AUR packages after the GitHub release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pinch-release
+
+jobs:
+  build:
+    if: github.repository == 'ufna/pinch' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pinch-*
+          path: dist
+          merge-multiple: true
+      - name: Verify and publish release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+        run: bash scripts/publish-release.sh
+
+  aur:
+    if: inputs.publish_aur
+    needs: publish
+    uses: ./.github/workflows/aur.yml
+    with:
+      tag: ${{ needs.publish.outputs.tag }}
+      publish: true
