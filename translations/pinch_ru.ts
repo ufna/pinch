@@ -39,6 +39,14 @@
         <source>Pinch Settings</source>
         <translation>Настройки Pinch</translation>
     </message>
+    <message id="settings.general_group">
+        <source>General</source>
+        <translation>Общие</translation>
+    </message>
+    <message id="settings.show_tray_icon">
+        <source>Show the system tray icon</source>
+        <translation>Показывать значок в системном трее</translation>
+    </message>
     <message id="settings.saving_group">
         <source>Image Saving</source>
         <translation>Сохранение снимков</translation>
@@ -174,6 +182,10 @@
     <message id="toolbar.close">
         <source>Close (Esc)</source>
         <translation>Закрыть (Esc)</translation>
+    </message>
+    <message id="toolbar.settings">
+        <source>Settings</source>
+        <translation>Настройки</translation>
     </message>
     <message id="dialog.save.title">
         <source>Save screenshot</source>

@@ -23,6 +23,7 @@ private slots:
         QCOMPARE(s.thickness, 4);
         QVERIFY(s.saveDirectory.isEmpty());
         QCOMPARE(s.filenameTemplate, defaultFilenameTemplate);
+        QVERIFY(s.showTrayIcon);
     }
 
     void roundTrip()
@@ -32,12 +33,17 @@ private slots:
         s.thickness = 12;
         s.saveDirectory = m_dir.filePath(QStringLiteral("screenshots"));
         s.filenameTemplate = QStringLiteral("Shot_<###>");
+        s.showTrayIcon = false;
         QVERIFY(s.saveChanges(Settings{}));
         const Settings loaded = Settings::load();
         QCOMPARE(loaded.color, QColor(0x1E, 0x88, 0xE5));
         QCOMPARE(loaded.thickness, 12);
         QCOMPARE(loaded.saveDirectory, s.saveDirectory);
         QCOMPARE(loaded.filenameTemplate, s.filenameTemplate);
+        QVERIFY(!loaded.showTrayIcon);
+        s.showTrayIcon = true;
+        QVERIFY(s.saveChanges(loaded));
+        QVERIFY(Settings::load().showTrayIcon);
     }
 
     void staleCapturePreservesTrayChanges()
@@ -47,6 +53,7 @@ private slots:
         tray.color = QColor(0x1E, 0x88, 0xE5);
         tray.saveDirectory = m_dir.filePath(QStringLiteral("screenshots"));
         tray.filenameTemplate = QStringLiteral("Shot_<###>");
+        tray.showTrayIcon = false;
         QVERIFY(tray.saveChanges(previous));
 
         Settings capture = previous;
@@ -58,6 +65,7 @@ private slots:
         QCOMPARE(loaded.thickness, capture.thickness);
         QCOMPARE(loaded.saveDirectory, tray.saveDirectory);
         QCOMPARE(loaded.filenameTemplate, tray.filenameTemplate);
+        QVERIFY(!loaded.showTrayIcon);
     }
 
     void invalidValuesFallBack()

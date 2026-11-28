@@ -109,7 +109,8 @@ if(PINCH_WAYLAND)
     target_link_libraries(pinch_core PUBLIC PkgConfig::WAYLAND_CLIENT)
 endif()
 
-add_executable(pinch src/main.cpp src/tray.h src/tray.cpp src/savednotification.h src/savednotification.cpp)
+add_executable(pinch src/main.cpp src/tray.h src/tray.cpp src/savednotification.h src/savednotification.cpp
+    src/settingsdialog.h src/settingsdialog.cpp)
 target_link_libraries(pinch PRIVATE pinch_core)
 target_compile_definitions(pinch PRIVATE PINCH_VERSION="${PROJECT_VERSION}")
 if(TARGET KF6::StatusNotifierItem)

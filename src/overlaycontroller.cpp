@@ -89,7 +89,25 @@ OverlayController::OverlayController(Capture capture, Settings settings, QString
     connect(toolbar, &Toolbar::copyRequested, this, &OverlayController::copyResult);
     connect(toolbar, &Toolbar::quickSaveRequested, this, [this] { saveQuick(); });
     connect(toolbar, &Toolbar::saveAsRequested, this, &OverlayController::saveAs);
+    connect(toolbar, &Toolbar::settingsRequested, this, [this] {
+        commitText();
+        emit settingsRequested();
+    });
     connect(toolbar, &Toolbar::closeRequested, this, &OverlayController::cancel);
+}
+
+void OverlayController::applySettings(const Settings& previous, const Settings& current)
+{
+    if (previous.color != current.color)
+        setColor(current.color);
+    if (previous.thickness != current.thickness)
+        setThickness(current.thickness);
+    if (previous.saveDirectory != current.saveDirectory) {
+        m_saveDir = current.saveDirectory.isEmpty() ? screenshotsDir() : current.saveDirectory;
+        QDir().mkpath(m_saveDir);
+    }
+    if (previous.filenameTemplate != current.filenameTemplate)
+        m_filenameTemplate = current.filenameTemplate;
 }
 
 OverlayController::~OverlayController()

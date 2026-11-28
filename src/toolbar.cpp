@@ -157,6 +157,8 @@ Toolbar::Toolbar(QWidget* parent)
             &QToolButton::clicked, this, &Toolbar::quickSaveRequested);
     connect(addButton(actionsRow, QStringLiteral("saveas"), QStringLiteral("…"), qtTrId("toolbar.saveas")),
             &QToolButton::clicked, this, &Toolbar::saveAsRequested);
+    connect(addButton(actionsRow, QStringLiteral("settings"), QStringLiteral("⚙"), qtTrId("toolbar.settings")),
+            &QToolButton::clicked, this, &Toolbar::settingsRequested);
     connect(addButton(actionsRow, QStringLiteral("close"), QStringLiteral("✕"), qtTrId("toolbar.close")),
             &QToolButton::clicked, this, &Toolbar::closeRequested);
 

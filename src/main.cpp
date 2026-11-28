@@ -8,11 +8,13 @@
 #include "overlaysession.h"
 #include "savednotification.h"
 #include "settings.h"
+#include "settingsdialog.h"
 #include "tray.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QCommandLineParser>
+#include <QDialog>
 #include <QDir>
 #include <QLocale>
 #include <QMessageBox>
@@ -20,6 +22,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <memory>
 #include <sys/prctl.h>
 
 namespace {
@@ -111,11 +114,25 @@ int main(int argc, char** argv)
     // Какой способ сработал — для ручной проверки (README) и отчётов об ошибках.
     qInfo("%s", qPrintable(qtTrId("log.capture.method").arg(captureMethodName(method))));
 
-    const Settings settings = Settings::load();
+    Settings settings = Settings::load();
     const QString saveDir = settings.saveDirectory.isEmpty() ? screenshotsDir() : settings.saveDirectory;
     QDir().mkpath(saveDir);
     auto* controller = new OverlayController(std::move(*capture), settings, saveDir);
     auto* session = new OverlaySession(controller);
+    QObject::connect(controller, &OverlayController::settingsRequested, &app, [controller, session, &settings] {
+        const Settings previous = Settings::load();
+        const std::unique_ptr<QDialog> dialog(createSettingsDialog(previous));
+        session->hide();
+        if (dialog->exec() == QDialog::Accepted) {
+            const Settings current = Settings::load();
+            controller->applySettings(previous, current);
+            if (current.color != previous.color)
+                settings.color = current.color;
+            if (current.thickness != previous.thickness)
+                settings.thickness = current.thickness;
+        }
+        session->show();
+    });
 
     SavedNotification notification;
     QClipboard* clipboard = QGuiApplication::clipboard();

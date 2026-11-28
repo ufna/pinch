@@ -139,9 +139,10 @@ after a source install it is `~/.local/bin/pinch`.
 ### System tray
 
 Open **Pinch Tray** from the application menu or run `pinch --tray`. Left-click the tray icon to
-capture an area. Right-click to open **Settings**. **Image Saving** sets the screenshot folder
-and filename template. **Annotations** sets the color and line width. **About** shows the current
-version and links to GitHub. Hover over the tray icon to see the version.
+capture an area. To open **Settings**, right-click the tray icon or click the gear in the capture
+toolbar. **General** controls whether to show the tray icon, which is enabled by default.
+**Image Saving** sets the screenshot folder and filename template. **Annotations** sets the color
+and line width. **About** shows the current version and links to GitHub.
 
 The default folder is `~/Pictures/Screenshots`. The default filename template is
 `Screenshot_<yyyy><MM><dd>_<HH><mm><ss>`, for example

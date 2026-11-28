@@ -38,6 +38,7 @@ signals:
     void copyRequested();
     void quickSaveRequested();
     void saveAsRequested();
+    void settingsRequested();
     void closeRequested();
 
 protected:

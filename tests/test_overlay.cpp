@@ -725,6 +725,34 @@ private slots:
         QCOMPARE(e.ctl.tool(), Tool::None);
     }
 
+    void captureSettingsKeepSelectionAndUpdateSaveLocation()
+    {
+        Env e;
+        drag(e, {10, 10}, {110, 60});
+        const QRect selection = e.ctl.selection();
+        const QImage result = e.ctl.result();
+        QSignalSpy settingsRequested(&e.ctl, &OverlayController::settingsRequested);
+        e.ctl.toolbar()->findChild<QToolButton*>(QStringLiteral("settings"))->click();
+        QCOMPARE(settingsRequested.size(), 1);
+        QVERIFY(!e.finished);
+
+        const Settings previous;
+        Settings updated = previous;
+        updated.saveDirectory = e.dir.filePath(QStringLiteral("screenshots"));
+        updated.filenameTemplate = QStringLiteral("Shot_<###>");
+        updated.showTrayIcon = false;
+        e.ctl.applySettings(previous, updated);
+        QCOMPARE(e.ctl.selection(), selection);
+        QCOMPARE(e.ctl.result(), result);
+
+        QSignalSpy saved(&e.ctl, &OverlayController::saved);
+        QTest::keyClick(e.view(), Qt::Key_S, Qt::ControlModifier);
+        QCOMPARE(saved.size(), 1);
+        const QString path = saved.constFirst().constFirst().toString();
+        QCOMPARE(QFileInfo(path).absolutePath(), updated.saveDirectory);
+        QCOMPARE(QFileInfo(path).fileName(), QStringLiteral("Shot_001.png"));
+    }
+
     void cyrillicLayoutHotkeys()
     {
         Env e;

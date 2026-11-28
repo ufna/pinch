@@ -39,6 +39,14 @@
         <source>Pinch Settings</source>
         <translation>Pinch Settings</translation>
     </message>
+    <message id="settings.general_group">
+        <source>General</source>
+        <translation>General</translation>
+    </message>
+    <message id="settings.show_tray_icon">
+        <source>Show the system tray icon</source>
+        <translation>Show the system tray icon</translation>
+    </message>
     <message id="settings.saving_group">
         <source>Image Saving</source>
         <translation>Image Saving</translation>
@@ -174,6 +182,10 @@
     <message id="toolbar.close">
         <source>Close (Esc)</source>
         <translation>Close (Esc)</translation>
+    </message>
+    <message id="toolbar.settings">
+        <source>Settings</source>
+        <translation>Settings</translation>
     </message>
     <message id="dialog.save.title">
         <source>Save screenshot</source>

@@ -111,12 +111,14 @@ private slots:
         connect(&tb, &Toolbar::copyRequested, this, [&] { got << QStringLiteral("copy"); });
         connect(&tb, &Toolbar::quickSaveRequested, this, [&] { got << QStringLiteral("quicksave"); });
         connect(&tb, &Toolbar::saveAsRequested, this, [&] { got << QStringLiteral("saveas"); });
+        connect(&tb, &Toolbar::settingsRequested, this, [&] { got << QStringLiteral("settings"); });
         connect(&tb, &Toolbar::closeRequested, this, [&] { got << QStringLiteral("close"); });
         tb.setUndoRedoEnabled(true, true);
-        for (const char* name : {"undo", "redo", "copy", "quicksave", "saveas", "close"})
+        for (const char* name : {"undo", "redo", "copy", "quicksave", "saveas", "settings", "close"})
             button(tb, name)->click();
         QCOMPARE(got, (QStringList{QStringLiteral("undo"), QStringLiteral("redo"), QStringLiteral("copy"),
-                                   QStringLiteral("quicksave"), QStringLiteral("saveas"), QStringLiteral("close")}));
+                                   QStringLiteral("quicksave"), QStringLiteral("saveas"), QStringLiteral("settings"),
+                                   QStringLiteral("close")}));
     }
 
     void buttonsNeverTakeFocus()
@@ -124,7 +126,7 @@ private slots:
         Toolbar tb;
         QCOMPARE(tb.focusPolicy(), Qt::NoFocus);
         const auto buttons = tb.findChildren<QToolButton*>();
-        QCOMPARE(buttons.size(), 10 + 8 + 5 + 2 + 4);
+        QCOMPARE(buttons.size(), 10 + 8 + 5 + 2 + 5);
         for (QToolButton* b : buttons)
             QCOMPARE(b->focusPolicy(), Qt::NoFocus);
         QCOMPARE(slider(tb)->focusPolicy(), Qt::NoFocus);

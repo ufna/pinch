@@ -11,8 +11,10 @@ struct Settings {
     int thickness = 4;
     QString saveDirectory; // пустая строка означает системную папку снимков
     QString filenameTemplate = defaultFilenameTemplate;
+    bool showTrayIcon = true;
 
     // Невалидные значения заменяются значениями по умолчанию, толщина прижимается к 1..40.
     static Settings load();
+    static QString fileName();
     bool saveChanges(const Settings& previous) const;
 };

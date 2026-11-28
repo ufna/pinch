@@ -41,13 +41,19 @@ Settings Settings::load()
     const QString filenameTemplate = s.value(QStringLiteral("filenameTemplate")).toString().trimmed();
     if (isValidFilenameTemplate(filenameTemplate))
         result.filenameTemplate = filenameTemplate;
+    result.showTrayIcon = s.value(QStringLiteral("showTrayIcon"), true).toBool();
     return result;
+}
+
+QString Settings::fileName()
+{
+    return store().fileName();
 }
 
 bool Settings::saveChanges(const Settings& previous) const
 {
     if (color == previous.color && thickness == previous.thickness && saveDirectory == previous.saveDirectory
-        && filenameTemplate == previous.filenameTemplate)
+        && filenameTemplate == previous.filenameTemplate && showTrayIcon == previous.showTrayIcon)
         return true;
 
     // Трей и захват работают в разных процессах: записываем только изменённые ключи.
@@ -60,6 +66,8 @@ bool Settings::saveChanges(const Settings& previous) const
         s.setValue(QStringLiteral("saveDirectory"), saveDirectory);
     if (filenameTemplate != previous.filenameTemplate)
         s.setValue(QStringLiteral("filenameTemplate"), filenameTemplate);
+    if (showTrayIcon != previous.showTrayIcon)
+        s.setValue(QStringLiteral("showTrayIcon"), showTrayIcon);
     s.sync();
     return s.status() == QSettings::NoError;
 }

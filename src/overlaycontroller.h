@@ -40,6 +40,7 @@ public:
     QImage result() const; // выделенная область со всеми аннотациями
 
     void attachView(ScreenView* view); // окна для перерисовки, курсора и размещения панели
+    void applySettings(const Settings& previous, const Settings& current);
 
     // События от окон, уже переведённые в координаты изображения:
     void mousePress(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods);
@@ -57,6 +58,7 @@ signals:
     void copyRequested(const QImage& result); // испускается ДО hideRequested
     void saved(const QString& filePath);
     void finished();
+    void settingsRequested();
     void hideRequested(); // скрыть все окна (перед диалогами, после копирования/сохранения/отмены)
     void showRequested(); // снова показать окна (отмена диалога, ошибка записи)
 
