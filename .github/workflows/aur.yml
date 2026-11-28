@@ -1,14 +1,6 @@
 name: AUR
 
 on:
-  workflow_call:
-    inputs:
-      tag:
-        required: true
-        type: string
-      publish:
-        type: boolean
-        default: false
   workflow_dispatch:
     inputs:
       tag:

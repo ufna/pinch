@@ -49,7 +49,18 @@ jobs:
   aur:
     if: inputs.publish_aur
     needs: publish
-    uses: ./.github/workflows/aur.yml
-    with:
-      tag: ${{ needs.publish.outputs.tag }}
-      publish: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: write
+    steps:
+      - name: Run the AUR workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          aur_run=$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/aur.yml/dispatches" \
+              -f ref=main -f "inputs[tag]=$RELEASE_TAG" -f 'inputs[publish]=true' \
+              --jq .workflow_run_id)
+          gh run watch "$aur_run" --repo "$GITHUB_REPOSITORY" --interval 20 --exit-status
