@@ -6,6 +6,7 @@
 #include "geometry.h"
 #include "settings.h"
 
+#include <QDateTime>
 #include <QImage>
 #include <QLine>
 #include <QObject>
@@ -54,6 +55,7 @@ public:
 
 signals:
     void copyRequested(const QImage& result); // испускается ДО hideRequested
+    void saved(const QString& filePath);
     void finished();
     void hideRequested(); // скрыть все окна (перед диалогами, после копирования/сохранения/отмены)
     void showRequested(); // снова показать окна (отмена диалога, ошибка записи)
@@ -68,7 +70,7 @@ private:
     void undo();
     void redo();
     void copyResult();
-    void saveQuick();
+    void saveQuick(bool copy = false);
     void saveAs();
     void showError(const QString& text);
     void documentChanged();
@@ -96,6 +98,8 @@ private:
     Capture m_capture;
     QImage m_dimmed; // снимок с затемнением — фон вне выделения
     QString m_saveDir;
+    QString m_filenameTemplate;
+    const QDateTime m_captureTime = QDateTime::currentDateTime();
     Style m_style;
     Tool m_tool = Tool::None; // перемещение и изменение размера выделения
     Document m_document;

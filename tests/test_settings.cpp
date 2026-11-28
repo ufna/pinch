@@ -21,6 +21,8 @@ private slots:
         const Settings s = Settings::load();
         QCOMPARE(s.color, QColor(0xE5, 0x39, 0x35));
         QCOMPARE(s.thickness, 4);
+        QVERIFY(s.saveDirectory.isEmpty());
+        QCOMPARE(s.filenameTemplate, defaultFilenameTemplate);
     }
 
     void roundTrip()
@@ -28,10 +30,34 @@ private slots:
         Settings s;
         s.color = QColor(0x1E, 0x88, 0xE5);
         s.thickness = 12;
-        s.save();
+        s.saveDirectory = m_dir.filePath(QStringLiteral("screenshots"));
+        s.filenameTemplate = QStringLiteral("Shot_<###>");
+        QVERIFY(s.saveChanges(Settings{}));
         const Settings loaded = Settings::load();
         QCOMPARE(loaded.color, QColor(0x1E, 0x88, 0xE5));
         QCOMPARE(loaded.thickness, 12);
+        QCOMPARE(loaded.saveDirectory, s.saveDirectory);
+        QCOMPARE(loaded.filenameTemplate, s.filenameTemplate);
+    }
+
+    void staleCapturePreservesTrayChanges()
+    {
+        const Settings previous = Settings::load();
+        Settings tray = previous;
+        tray.color = QColor(0x1E, 0x88, 0xE5);
+        tray.saveDirectory = m_dir.filePath(QStringLiteral("screenshots"));
+        tray.filenameTemplate = QStringLiteral("Shot_<###>");
+        QVERIFY(tray.saveChanges(previous));
+
+        Settings capture = previous;
+        capture.thickness = 12;
+        QVERIFY(capture.saveChanges(previous));
+
+        const Settings loaded = Settings::load();
+        QCOMPARE(loaded.color, tray.color);
+        QCOMPARE(loaded.thickness, capture.thickness);
+        QCOMPARE(loaded.saveDirectory, tray.saveDirectory);
+        QCOMPARE(loaded.filenameTemplate, tray.filenameTemplate);
     }
 
     void invalidValuesFallBack()
@@ -40,10 +66,12 @@ private slots:
             QSettings r = raw();
             r.setValue(QStringLiteral("color"), QStringLiteral("not-a-color"));
             r.setValue(QStringLiteral("thickness"), 999);
+            r.setValue(QStringLiteral("saveDirectory"), QStringLiteral("relative/path"));
         }
         Settings s = Settings::load();
         QCOMPARE(s.color, QColor(0xE5, 0x39, 0x35));
         QCOMPARE(s.thickness, 40);
+        QVERIFY(s.saveDirectory.isEmpty());
 
         {
             QSettings r = raw();

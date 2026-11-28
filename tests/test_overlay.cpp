@@ -355,7 +355,7 @@ private slots:
         QTest::addColumn<bool>("shift");
         QTest::newRow("pen") << int(Qt::Key_P) << 24 << false;
         QTest::newRow("pen-5") << int(Qt::Key_P) << 5 << false;
-        QTest::newRow("pen-thin") << int(Qt::Key_P) << 1 << false; // Qt рисует его косметическим штрихом
+        QTest::newRow("pen-thin") << int(Qt::Key_P) << 1 << false;
         QTest::newRow("marker") << int(Qt::Key_M) << 24 << false;
         QTest::newRow("marker-thin") << int(Qt::Key_M) << 1 << false;
         QTest::newRow("line") << int(Qt::Key_L) << 24 << false;
@@ -748,12 +748,18 @@ private slots:
         QVERIFY(!e.finished);
     }
 
-    void enterCopies()
+    void enterSavesAndCopies()
     {
         Env e;
         drag(e, {10, 10}, {110, 60});
+        QSignalSpy saved(&e.ctl, &OverlayController::saved);
         QTest::keyClick(e.view(), Qt::Key_Return);
         QVERIFY(e.wasCopied);
+        QCOMPARE(saved.size(), 1);
+        const QString path = saved.constFirst().constFirst().toString();
+        QCOMPARE(QFileInfo(path).absolutePath(), e.dir.path());
+        QCOMPARE(QImage(path).convertToFormat(e.copied.format()), e.copied);
+        QVERIFY(e.allHidden());
     }
 
     void outputIgnoredWithoutSelection()
@@ -761,6 +767,7 @@ private slots:
         Env e;
         QTest::keyClick(e.view(), Qt::Key_C, Qt::ControlModifier);
         QTest::keyClick(e.view(), Qt::Key_S, Qt::ControlModifier);
+        QTest::keyClick(e.view(), Qt::Key_Return);
         QVERIFY(!e.wasCopied);
         QVERIFY(!e.finished);
         QVERIFY(e.allVisible());
@@ -770,10 +777,14 @@ private slots:
     {
         Env e;
         drag(e, {10, 10}, {110, 60});
+        QSignalSpy saved(&e.ctl, &OverlayController::saved);
         QTest::keyClick(e.view(), Qt::Key_S, Qt::ControlModifier);
         QVERIFY(e.finished);
+        QVERIFY(!e.wasCopied);
         const QStringList files = QDir(e.dir.path()).entryList({QStringLiteral("*.png")}, QDir::Files);
         QCOMPARE(files.size(), 1);
+        QCOMPARE(saved.size(), 1);
+        QCOMPARE(saved.constFirst().constFirst().toString(), e.dir.filePath(files.first()));
         QCOMPARE(QImage(e.dir.filePath(files.first())).size(), QSize(101, 51));
     }
 

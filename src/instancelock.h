@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringView>
 
 // Не даёт запустить второй оверлей, пока открыт первый (иначе второй снимет наш же оверлей).
 // Блокировка — flock на файле; снимается при закрытии дескриптора, в том числе при падении процесса.
@@ -24,4 +25,4 @@ private:
 
 // $XDG_RUNTIME_DIR/pinch.lock (каталог 0700, только для пользователя);
 // пустая строка, если переменная не задана.
-QString defaultLockPath();
+QString defaultLockPath(QStringView fileName = u"pinch.lock");

@@ -2,6 +2,7 @@
 
 #include "i18n.h"
 #include "output.h"
+#include "settings.h"
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -125,22 +126,44 @@ private slots:
 
     void quickSaveFileNames()
     {
-        QCOMPARE(quickSaveFileName(kNow, 0), QStringLiteral("2026-09-30_14-05-33.png"));
-        QCOMPARE(quickSaveFileName(kNow, 2), QStringLiteral("2026-09-30_14-05-33_2.png"));
+        QCOMPARE(suggestedScreenshotName(defaultFilenameTemplate, {}, kNow),
+                 QStringLiteral("Screenshot_20260930_140533.png"));
+        QCOMPARE(suggestedScreenshotName(QStringLiteral("Capture_<yy>-<MM>-<dd>_<hh>-<mm>-<ss>.png"), {}, kNow),
+                 QStringLiteral("Capture_26-09-30_02-05-33.png"));
+        QVERIFY(isValidFilenameTemplate(defaultFilenameTemplate));
+        QVERIFY(!isValidFilenameTemplate(QStringLiteral("../<yyyy>")));
+        QVERIFY(!isValidFilenameTemplate(QStringLiteral("<title>")));
     }
 
     void quickSaveAvoidsCollision()
     {
         QTemporaryDir dir;
-        writeRaw(dir.filePath(QStringLiteral("2026-09-30_14-05-33.png")), "old");
+        writeRaw(dir.filePath(QStringLiteral("Screenshot_20260930_140533.png")), "old");
         QImage image(4, 4, QImage::Format_RGB32);
         image.fill(Qt::red);
         QString saved;
-        const WriteResult r = quickSave(image, dir.path(), kNow, &saved);
+        const WriteResult r = quickSave(image, dir.path(), defaultFilenameTemplate, kNow, &saved);
         QCOMPARE(r.status, WriteResult::Ok);
-        QCOMPARE(saved, dir.filePath(QStringLiteral("2026-09-30_14-05-33_1.png")));
-        QCOMPARE(readAll(dir.filePath(QStringLiteral("2026-09-30_14-05-33.png"))), QByteArray("old"));
+        QCOMPARE(saved, dir.filePath(QStringLiteral("Screenshot_20260930_140533-1.png")));
+        QCOMPARE(readAll(dir.filePath(QStringLiteral("Screenshot_20260930_140533.png"))), QByteArray("old"));
         QVERIFY(!QImage(saved).isNull());
+    }
+
+    void sequenceContinuesFromHighestMatchingNumber()
+    {
+        QTemporaryDir dir;
+        writeRaw(dir.filePath(QStringLiteral("Shot_007.png")), "existing");
+        writeRaw(dir.filePath(QStringLiteral("Other_099.png")), "unrelated");
+        writeRaw(dir.filePath(QStringLiteral("Shot_099.jpg")), "different format");
+        const QString pattern = QStringLiteral("Shot_<###>");
+        QCOMPARE(suggestedScreenshotName(pattern, dir.path(), kNow), QStringLiteral("Shot_008.png"));
+
+        QImage image(4, 4, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QString saved;
+        QCOMPARE(quickSave(image, dir.path(), pattern, kNow, &saved).status, WriteResult::Ok);
+        QCOMPARE(saved, dir.filePath(QStringLiteral("Shot_008.png")));
+        QCOMPARE(suggestedScreenshotName(pattern, dir.path(), kNow), QStringLiteral("Shot_009.png"));
     }
 };
 

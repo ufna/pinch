@@ -7,6 +7,94 @@
         <source>Screenshot tool: select an area and annotate it</source>
         <translation>Скриншот области экрана с рисованием</translation>
     </message>
+    <message id="app.option.tray">
+        <source>Run Pinch in the system tray.</source>
+        <translation>Запустить Pinch в системном трее.</translation>
+    </message>
+    <message id="tray.tooltip">
+        <source>Click to capture an area</source>
+        <translation>Нажмите, чтобы снять область</translation>
+    </message>
+    <message id="tray.capture">
+        <source>Take Screenshot</source>
+        <translation>Сделать снимок</translation>
+    </message>
+    <message id="tray.settings">
+        <source>Settings…</source>
+        <translation>Настройки…</translation>
+    </message>
+    <message id="tray.quit">
+        <source>Quit</source>
+        <translation>Выйти</translation>
+    </message>
+    <message id="tray.unavailable">
+        <source>The system tray is unavailable in this desktop session.</source>
+        <translation>В этой сессии системный трей недоступен.</translation>
+    </message>
+    <message id="tray.launch_failed">
+        <source>Could not start screenshot capture.</source>
+        <translation>Не удалось запустить захват экрана.</translation>
+    </message>
+    <message id="settings.title">
+        <source>Pinch Settings</source>
+        <translation>Настройки Pinch</translation>
+    </message>
+    <message id="settings.saving_group">
+        <source>Image Saving</source>
+        <translation>Сохранение снимков</translation>
+    </message>
+    <message id="settings.annotations_group">
+        <source>Annotations</source>
+        <translation>Разметка</translation>
+    </message>
+    <message id="settings.about_group">
+        <source>About</source>
+        <translation>О программе</translation>
+    </message>
+    <message id="settings.folder">
+        <source>Screenshot folder</source>
+        <translation>Папка снимков</translation>
+    </message>
+    <message id="settings.browse">
+        <source>Browse…</source>
+        <translation>Выбрать…</translation>
+    </message>
+    <message id="settings.color">
+        <source>Annotation color</source>
+        <translation>Цвет разметки</translation>
+    </message>
+    <message id="settings.thickness">
+        <source>Line width (px)</source>
+        <translation>Толщина линии (пкс)</translation>
+    </message>
+    <message id="settings.filename">
+        <source>Filename template</source>
+        <translation>Шаблон имени файла</translation>
+    </message>
+    <message id="settings.filename_help">
+        <source>Use %1 for date and time, or %2 and %3 for numbering</source>
+        <translation>Для даты и времени доступны %1, для нумерации — %2 и %3</translation>
+    </message>
+    <message id="settings.filename_preview">
+        <source>Example</source>
+        <translation>Пример</translation>
+    </message>
+    <message id="settings.filename_invalid">
+        <source>Enter a filename without a folder and use the supported placeholders</source>
+        <translation>Введите имя без папки и используйте поддерживаемые подстановки</translation>
+    </message>
+    <message id="notification.saved">
+        <source>Screenshot saved</source>
+        <translation>Снимок сохранён</translation>
+    </message>
+    <message id="notification.open">
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message id="settings.save_failed">
+        <source>Could not save the settings.</source>
+        <translation>Не удалось сохранить настройки.</translation>
+    </message>
     <message id="overlay.hint">
         <source>Drag to select · Esc to cancel</source>
         <translation>Выделите область · Esc — отмена</translation>

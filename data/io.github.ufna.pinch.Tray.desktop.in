@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pinch Tray
+Name[ru]=Pinch в трее
+Comment=Take screenshots from the system tray
+Comment[ru]=Создание снимков экрана из системного трея
+Exec="@CMAKE_INSTALL_FULL_BINDIR@/pinch" --tray
+Icon=pinch
+Terminal=false
+Categories=Utility;
+StartupNotify=false

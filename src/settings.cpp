@@ -1,5 +1,7 @@
 #include "settings.h"
+#include "output.h"
 
+#include <QDir>
 #include <QSettings>
 
 namespace {
@@ -33,13 +35,31 @@ Settings Settings::load()
     const int thickness = s.value(QStringLiteral("thickness")).toInt(&ok);
     if (ok)
         result.thickness = qBound(1, thickness, 40);
+    const QString directory = s.value(QStringLiteral("saveDirectory")).toString();
+    if (!directory.isEmpty() && QDir::isAbsolutePath(directory))
+        result.saveDirectory = QDir::cleanPath(directory);
+    const QString filenameTemplate = s.value(QStringLiteral("filenameTemplate")).toString().trimmed();
+    if (isValidFilenameTemplate(filenameTemplate))
+        result.filenameTemplate = filenameTemplate;
     return result;
 }
 
-void Settings::save() const
+bool Settings::saveChanges(const Settings& previous) const
 {
+    if (color == previous.color && thickness == previous.thickness && saveDirectory == previous.saveDirectory
+        && filenameTemplate == previous.filenameTemplate)
+        return true;
+
+    // Трей и захват работают в разных процессах: записываем только изменённые ключи.
     QSettings s = store();
-    s.setValue(QStringLiteral("color"), color.name());
-    s.setValue(QStringLiteral("thickness"), thickness);
+    if (color != previous.color)
+        s.setValue(QStringLiteral("color"), color.name());
+    if (thickness != previous.thickness)
+        s.setValue(QStringLiteral("thickness"), thickness);
+    if (saveDirectory != previous.saveDirectory)
+        s.setValue(QStringLiteral("saveDirectory"), saveDirectory);
+    if (filenameTemplate != previous.filenameTemplate)
+        s.setValue(QStringLiteral("filenameTemplate"), filenameTemplate);
     s.sync();
+    return s.status() == QSettings::NoError;
 }

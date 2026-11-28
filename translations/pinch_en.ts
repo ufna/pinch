@@ -7,6 +7,94 @@
         <source>Screenshot tool: select an area and annotate it</source>
         <translation>Screenshot tool: select an area and annotate it</translation>
     </message>
+    <message id="app.option.tray">
+        <source>Run Pinch in the system tray.</source>
+        <translation>Run Pinch in the system tray.</translation>
+    </message>
+    <message id="tray.tooltip">
+        <source>Click to capture an area</source>
+        <translation>Click to capture an area</translation>
+    </message>
+    <message id="tray.capture">
+        <source>Take Screenshot</source>
+        <translation>Take Screenshot</translation>
+    </message>
+    <message id="tray.settings">
+        <source>Settings…</source>
+        <translation>Settings…</translation>
+    </message>
+    <message id="tray.quit">
+        <source>Quit</source>
+        <translation>Quit</translation>
+    </message>
+    <message id="tray.unavailable">
+        <source>The system tray is unavailable in this desktop session.</source>
+        <translation>The system tray is unavailable in this desktop session.</translation>
+    </message>
+    <message id="tray.launch_failed">
+        <source>Could not start screenshot capture.</source>
+        <translation>Could not start screenshot capture.</translation>
+    </message>
+    <message id="settings.title">
+        <source>Pinch Settings</source>
+        <translation>Pinch Settings</translation>
+    </message>
+    <message id="settings.saving_group">
+        <source>Image Saving</source>
+        <translation>Image Saving</translation>
+    </message>
+    <message id="settings.annotations_group">
+        <source>Annotations</source>
+        <translation>Annotations</translation>
+    </message>
+    <message id="settings.about_group">
+        <source>About</source>
+        <translation>About</translation>
+    </message>
+    <message id="settings.folder">
+        <source>Screenshot folder</source>
+        <translation>Screenshot folder</translation>
+    </message>
+    <message id="settings.browse">
+        <source>Browse…</source>
+        <translation>Browse…</translation>
+    </message>
+    <message id="settings.color">
+        <source>Annotation color</source>
+        <translation>Annotation color</translation>
+    </message>
+    <message id="settings.thickness">
+        <source>Line width (px)</source>
+        <translation>Line width (px)</translation>
+    </message>
+    <message id="settings.filename">
+        <source>Filename template</source>
+        <translation>Filename template</translation>
+    </message>
+    <message id="settings.filename_help">
+        <source>Use %1 for date and time, or %2 and %3 for numbering</source>
+        <translation>Use %1 for date and time, or %2 and %3 for numbering</translation>
+    </message>
+    <message id="settings.filename_preview">
+        <source>Example</source>
+        <translation>Example</translation>
+    </message>
+    <message id="settings.filename_invalid">
+        <source>Enter a filename without a folder and use the supported placeholders</source>
+        <translation>Enter a filename without a folder and use the supported placeholders</translation>
+    </message>
+    <message id="notification.saved">
+        <source>Screenshot saved</source>
+        <translation>Screenshot saved</translation>
+    </message>
+    <message id="notification.open">
+        <source>Open</source>
+        <translation>Open</translation>
+    </message>
+    <message id="settings.save_failed">
+        <source>Could not save the settings.</source>
+        <translation>Could not save the settings.</translation>
+    </message>
     <message id="overlay.hint">
         <source>Drag to select · Esc to cancel</source>
         <translation>Drag to select · Esc to cancel</translation>

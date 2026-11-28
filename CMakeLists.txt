@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(pinch VERSION 0.1.0 LANGUAGES CXX C)
+project(pinch VERSION 0.2.0 LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,7 @@ option(PINCH_WAYLAND "Поддержка Wayland (screencopy)" ON)
 set(PINCH_APP_ID "io.github.ufna.pinch")
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets DBus Test LinguistTools)
+find_package(KF6StatusNotifierItem QUIET)
 
 # Общие флаги для всех наших целей: предупреждения (как ошибки, если PINCH_WERROR) и hardening.
 # Предупреждения — только для C++: C-код в проекте лишь сгенерированный (wayland-scanner), и его
@@ -108,9 +109,13 @@ if(PINCH_WAYLAND)
     target_link_libraries(pinch_core PUBLIC PkgConfig::WAYLAND_CLIENT)
 endif()
 
-add_executable(pinch src/main.cpp)
+add_executable(pinch src/main.cpp src/tray.h src/tray.cpp src/savednotification.h src/savednotification.cpp)
 target_link_libraries(pinch PRIVATE pinch_core)
 target_compile_definitions(pinch PRIVATE PINCH_VERSION="${PROJECT_VERSION}")
+if(TARGET KF6::StatusNotifierItem)
+    target_link_libraries(pinch PRIVATE KF6::StatusNotifierItem)
+    target_compile_definitions(pinch PRIVATE PINCH_HAVE_KSTATUSNOTIFIERITEM=1)
+endif()
 # Все пути установки — через GNUInstallDirs: бинарь и Exec в .desktop берут один и тот же CMAKE_INSTALL_BINDIR.
 install(TARGETS pinch RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY data/icons/hicolor DESTINATION ${CMAKE_INSTALL_DATADIR}/icons)
@@ -118,17 +123,19 @@ install(DIRECTORY data/kwin/effects/pinch-overlay DESTINATION ${CMAKE_INSTALL_DA
 # Exec — абсолютный путь: по нему KWin сопоставляет процесс с .desktop (X-KDE-DBUS-Restricted-Interfaces).
 # build/<id>.desktop — для проверки (desktop-file-validate) с префиксом времени конфигурации;
 # при установке файл генерируется заново с настоящим префиксом (`cmake --install --prefix …`), затем ставится как обычный.
-set(PINCH_DESKTOP_IN "${CMAKE_CURRENT_SOURCE_DIR}/data/${PINCH_APP_ID}.desktop.in")
-set(PINCH_DESKTOP_INSTALL "${CMAKE_CURRENT_BINARY_DIR}/install/${PINCH_APP_ID}.desktop")
-configure_file(${PINCH_DESKTOP_IN} ${CMAKE_CURRENT_BINARY_DIR}/${PINCH_APP_ID}.desktop @ONLY)
-install(CODE "
-    set(CMAKE_INSTALL_FULL_BINDIR \"${CMAKE_INSTALL_BINDIR}\")
-    if(NOT IS_ABSOLUTE \"\${CMAKE_INSTALL_FULL_BINDIR}\")
-        set(CMAKE_INSTALL_FULL_BINDIR \"\${CMAKE_INSTALL_PREFIX}/\${CMAKE_INSTALL_FULL_BINDIR}\")
-    endif()
-    configure_file(\"${PINCH_DESKTOP_IN}\" \"${PINCH_DESKTOP_INSTALL}\" @ONLY)
-")
-install(FILES ${PINCH_DESKTOP_INSTALL} DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+foreach(desktop_id IN ITEMS "${PINCH_APP_ID}" "${PINCH_APP_ID}.Tray")
+    set(desktop_in "${CMAKE_CURRENT_SOURCE_DIR}/data/${desktop_id}.desktop.in")
+    set(desktop_install "${CMAKE_CURRENT_BINARY_DIR}/install/${desktop_id}.desktop")
+    configure_file("${desktop_in}" "${CMAKE_CURRENT_BINARY_DIR}/${desktop_id}.desktop" @ONLY)
+    install(CODE "
+        set(CMAKE_INSTALL_FULL_BINDIR \"${CMAKE_INSTALL_BINDIR}\")
+        if(NOT IS_ABSOLUTE \"\${CMAKE_INSTALL_FULL_BINDIR}\")
+            set(CMAKE_INSTALL_FULL_BINDIR \"\${CMAKE_INSTALL_PREFIX}/\${CMAKE_INSTALL_FULL_BINDIR}\")
+        endif()
+        configure_file(\"${desktop_in}\" \"${desktop_install}\" @ONLY)
+    ")
+    install(FILES "${desktop_install}" DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+endforeach()
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
 # GNOME: разрешение на снимки через портал выдаётся заранее (у pinch нет окна для запроса), см. README.
 install(PROGRAMS scripts/allow-gnome-screenshots.sh DESTINATION ${CMAKE_INSTALL_DATADIR}/pinch)

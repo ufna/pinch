@@ -24,13 +24,14 @@ enum class WriteMode {
 // После вызова временных файлов .pinch-* не остаётся.
 WriteResult writeFileAtomic(const QString& path, const QByteArray& data, WriteMode mode);
 
-// «2026-09-30_14-05-33.png»; при attempt > 0 — «2026-09-30_14-05-33_<attempt>.png».
-QString quickSaveFileName(const QDateTime& now, int attempt);
+bool isValidFilenameTemplate(const QString& nameTemplate);
+QString suggestedScreenshotName(const QString& nameTemplate, const QString& dir, const QDateTime& timestamp);
 
 // Сохраняет в dir под первым свободным именем (attempt 0..99) без перезаписи.
-WriteResult quickSave(const QImage& image, const QString& dir, const QDateTime& now, QString* savedPath);
+WriteResult quickSave(const QImage& image, const QString& dir, const QString& nameTemplate,
+                      const QDateTime& timestamp, QString* savedPath);
 
-// ~/Pictures/Screenshots (создаётся при необходимости).
+// Папка снимков по умолчанию, внутри системной папки изображений.
 QString screenshotsDir();
 
 void copyToClipboard(const QImage& image);

@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 #include <cerrno>
@@ -14,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <limits>
 #include <unistd.h>
 
 namespace {
@@ -37,6 +39,70 @@ bool writeAll(int fd, const QByteArray& data)
         left -= n;
     }
     return true;
+}
+
+const QRegularExpression sequenceToken(QStringLiteral("<(#+)>"));
+const QRegularExpression dateToken(QStringLiteral("<(yyyy|yy|MM|dd|HH|hh|mm|ss)>"));
+
+QString filenameStem(QString name)
+{
+    name = name.trimmed();
+    if (name.endsWith(QLatin1String(".png"), Qt::CaseInsensitive))
+        name.chop(4);
+    return name;
+}
+
+QString datedStem(const QString& nameTemplate, const QDateTime& timestamp)
+{
+    QString stem = filenameStem(nameTemplate);
+    auto matches = dateToken.globalMatch(stem);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        const QString field = match.captured(1);
+        const QString value = field == QLatin1String("hh")
+            ? timestamp.toString(QStringLiteral("hhAP")).chopped(2)
+            : timestamp.toString(field);
+        stem.replace(match.captured(), value);
+    }
+    return stem;
+}
+
+// Нумерация начинается после наибольшего номера из файлов с тем же шаблоном.
+quint64 nextFileNumber(const QString& stem, const QDir& dir)
+{
+    auto tokens = sequenceToken.globalMatch(stem);
+    if (!tokens.hasNext())
+        return 0;
+    QString pattern = QRegularExpression::escape(stem);
+    while (tokens.hasNext()) {
+        const auto match = tokens.next();
+        pattern.replace(QRegularExpression::escape(match.captured()),
+                        QStringLiteral("(\\d{%1,})").arg(match.capturedLength(1)));
+    }
+    const QRegularExpression numbered(QStringLiteral("^%1\\.png$").arg(pattern));
+    quint64 highest = 0;
+    for (const QString& file : dir.entryList(QDir::Files | QDir::Hidden)) {
+        const auto match = numbered.match(file);
+        const quint64 number = match.captured(1).toULongLong();
+        if (number <= std::numeric_limits<quint64>::max() - 100)
+            highest = qMax(highest, number);
+    }
+    return highest + 1;
+}
+
+QString screenshotName(QString stem, quint64 number, int attempt)
+{
+    if (number != 0) {
+        auto tokens = sequenceToken.globalMatch(stem);
+        while (tokens.hasNext()) {
+            const auto match = tokens.next();
+            stem.replace(match.captured(), QString::number(number + attempt)
+                             .rightJustified(match.capturedLength(1), QLatin1Char('0')));
+        }
+    } else if (attempt > 0) {
+        stem += QLatin1Char('-') + QString::number(attempt);
+    }
+    return stem + QStringLiteral(".png");
 }
 }
 
@@ -95,21 +161,33 @@ WriteResult writeFileAtomic(const QString& path, const QByteArray& data, WriteMo
     return {WriteResult::Ok, {}};
 }
 
-QString quickSaveFileName(const QDateTime& now, int attempt)
+bool isValidFilenameTemplate(const QString& nameTemplate)
 {
-    QString name = now.toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss"));
-    if (attempt > 0)
-        name += QLatin1Char('_') + QString::number(attempt);
-    return name + QStringLiteral(".png");
+    QString stem = filenameStem(nameTemplate);
+    if (stem.trimmed().isEmpty() || stem.contains(QLatin1Char('/')) || stem.contains(QChar::Null))
+        return false;
+    stem.remove(dateToken).remove(sequenceToken);
+    return !stem.contains(QLatin1Char('<')) && !stem.contains(QLatin1Char('>'));
 }
 
-WriteResult quickSave(const QImage& image, const QString& dir, const QDateTime& now, QString* savedPath)
+QString suggestedScreenshotName(const QString& nameTemplate, const QString& dir, const QDateTime& timestamp)
+{
+    const QString stem = datedStem(nameTemplate, timestamp);
+    const quint64 number = dir.isEmpty() ? 1 : nextFileNumber(stem, QDir(dir));
+    return screenshotName(stem, number, 0);
+}
+
+WriteResult quickSave(const QImage& image, const QString& dir, const QString& nameTemplate,
+                      const QDateTime& timestamp, QString* savedPath)
 {
     const QByteArray png = encodePng(image);
     if (png.isEmpty())
         return {WriteResult::Error, qtTrId("error.save.encode")};
+    const QDir directory(dir);
+    const QString stem = datedStem(nameTemplate, timestamp);
+    const quint64 number = nextFileNumber(stem, directory);
     for (int attempt = 0; attempt < 100; ++attempt) {
-        const QString path = QDir(dir).filePath(quickSaveFileName(now, attempt));
+        const QString path = directory.filePath(screenshotName(stem, number, attempt));
         const WriteResult r = writeFileAtomic(path, png, WriteMode::NoReplace);
         if (r.status == WriteResult::Exists)
             continue;
@@ -122,9 +200,7 @@ WriteResult quickSave(const QImage& image, const QString& dir, const QDateTime& 
 
 QString screenshotsDir()
 {
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/Screenshots");
-    QDir().mkpath(dir);
-    return dir;
+    return QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/Screenshots");
 }
 
 void copyToClipboard(const QImage& image)

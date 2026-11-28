@@ -69,19 +69,37 @@ void drawArrow(QPainter& painter, const Annotation& a)
     painter.drawPolygon(QPolygonF{end, base + normal * (head / 2), base - normal * (head / 2)});
 }
 
+QPointF cornerTangent(QPointF corner, QPointF neighbor)
+{
+    constexpr qreal kMaxTrim = 6;
+    const QLineF edge(corner, neighbor);
+    const qreal length = edge.length();
+    return edge.pointAt(length > 2 * kMaxTrim ? kMaxTrim / length : 0.5);
+}
+
+QPainterPath freehandPath(const QVector<QPoint>& points)
+{
+    QPainterPath path(points.constFirst());
+    for (qsizetype i = 1; i + 1 < points.size(); ++i) {
+        const QPointF corner = points.at(i);
+        // Скругляем стык в пределах соседних отрезков, сохраняя концы штриха и форму длинных жестов.
+        path.lineTo(cornerTangent(corner, points.at(i - 1)));
+        path.quadTo(corner, cornerTangent(corner, points.at(i + 1)));
+    }
+    path.lineTo(points.constLast());
+    return path;
+}
+
 void drawMarker(QPainter& painter, const Annotation& a)
 {
     if (a.points.size() < 2)
         return;
-    QPainterPath path(a.points.constFirst());
-    for (int i = 1; i < a.points.size(); ++i)
-        path.lineTo(a.points.at(i));
     // Контур штриха заливается один раз: самопересечения не темнеют.
     QPainterPathStroker stroker;
     stroker.setWidth(markerWidth(a.style.thickness));
     stroker.setCapStyle(Qt::FlatCap);
     stroker.setJoinStyle(Qt::RoundJoin);
-    QPainterPath outline = stroker.createStroke(path);
+    QPainterPath outline = stroker.createStroke(freehandPath(a.points));
     outline.setFillRule(Qt::WindingFill);
     QColor color = a.style.color;
     color.setAlpha(100);
@@ -189,7 +207,7 @@ void drawAnnotation(QPainter& painter, const Annotation& a, int counterNumber)
         if (a.points.size() == 1)
             painter.drawPoint(a.points.constFirst());
         else
-            painter.drawPolyline(a.points.constData(), int(a.points.size()));
+            painter.drawPath(freehandPath(a.points));
         break;
     case Tool::Marker:
         drawMarker(painter, a);
@@ -291,8 +309,7 @@ QRect annotationBounds(const Annotation& a, int counterNumber)
 
 QRect lastSegmentBounds(const Annotation& a)
 {
-    // Новый отрезок и предыдущий: у предыдущего конец становится стыком, а перо толщиной 1 Qt рисует
-    // косметическим штрихом, и у него с новой точкой чуть меняется весь предыдущий отрезок.
+    // Новый отрезок и предыдущий содержат и новую кривую, и прежний конец штриха.
     Annotation tail;
     tail.tool = a.tool;
     tail.style = a.style;

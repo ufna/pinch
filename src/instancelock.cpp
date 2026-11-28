@@ -36,10 +36,10 @@ void InstanceLock::release()
     }
 }
 
-QString defaultLockPath()
+QString defaultLockPath(QStringView fileName)
 {
     const QByteArray dir = qgetenv("XDG_RUNTIME_DIR");
     if (dir.isEmpty())
         return {};
-    return QFile::decodeName(dir) + QStringLiteral("/pinch.lock");
+    return QFile::decodeName(dir) + QLatin1Char('/') + fileName;
 }

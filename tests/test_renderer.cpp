@@ -132,6 +132,24 @@ private slots:
         QVERIFY2(std::abs(crossing - single) <= 3, qPrintable(QStringLiteral("%1 vs %2").arg(crossing).arg(single)));
     }
 
+    void freehandRoundsCorners_data()
+    {
+        QTest::addColumn<int>("tool");
+        QTest::addColumn<int>("tipY");
+        QTest::newRow("pen") << int(Tool::Pen) << 16;
+        QTest::newRow("marker") << int(Tool::Marker) << 15;
+    }
+
+    void freehandRoundsCorners()
+    {
+        QFETCH(int, tool);
+        QFETCH(int, tipY);
+        const QImage out = render(whiteImage(64, 64), QRect(0, 0, 64, 64),
+                                  {make(Tool(tool), {{16, 32}, {32, 16}, {48, 32}}, 1)});
+        QCOMPARE(out.pixel(32, tipY), kWhite); // вершина исходной ломаной скруглена
+        QVERIFY(out.pixel(32, 18) != kWhite);
+    }
+
     void pixelateMakesUniformBlocks()
     {
         QImage base(100, 60, QImage::Format_RGB32);

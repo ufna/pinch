@@ -64,6 +64,7 @@ OverlayController::OverlayController(Capture capture, Settings settings, QString
     : QObject(parent)
     , m_capture(std::move(capture))
     , m_saveDir(std::move(saveDir))
+    , m_filenameTemplate(std::move(settings.filenameTemplate))
     , m_style{settings.color, settings.thickness}
 {
     m_dimmed = m_capture.image.copy();
@@ -86,7 +87,7 @@ OverlayController::OverlayController(Capture capture, Settings settings, QString
     connect(toolbar, &Toolbar::undoRequested, this, &OverlayController::undo);
     connect(toolbar, &Toolbar::redoRequested, this, &OverlayController::redo);
     connect(toolbar, &Toolbar::copyRequested, this, &OverlayController::copyResult);
-    connect(toolbar, &Toolbar::quickSaveRequested, this, &OverlayController::saveQuick);
+    connect(toolbar, &Toolbar::quickSaveRequested, this, [this] { saveQuick(); });
     connect(toolbar, &Toolbar::saveAsRequested, this, &OverlayController::saveAs);
     connect(toolbar, &Toolbar::closeRequested, this, &OverlayController::cancel);
 }
@@ -507,20 +508,25 @@ void OverlayController::copyResult()
     emit hideRequested();
 }
 
-void OverlayController::saveQuick()
+void OverlayController::saveQuick(bool copy)
 {
     commitText();
     if (m_selection.isEmpty())
         return;
     QString path;
-    const WriteResult r = quickSave(result(), m_saveDir, QDateTime::currentDateTime(), &path);
+    const QImage image = result();
+    const WriteResult r = quickSave(image, m_saveDir, m_filenameTemplate, m_captureTime, &path);
     if (r.status != WriteResult::Ok) {
         showError(r.error);
         return;
     }
     QTextStream(stdout) << path << Qt::endl;
+    if (copy)
+        emit copyRequested(image);
     emit hideRequested();
-    emit finished();
+    emit saved(path);
+    if (!copy)
+        emit finished();
 }
 
 void OverlayController::saveAs()
@@ -538,7 +544,7 @@ void OverlayController::saveAs()
     dialog.setNameFilter(qtTrId("dialog.save.filter"));
     dialog.setDefaultSuffix(QStringLiteral("png"));
     dialog.setDirectory(m_saveDir);
-    dialog.selectFile(quickSaveFileName(QDateTime::currentDateTime(), 0));
+    dialog.selectFile(suggestedScreenshotName(m_filenameTemplate, m_saveDir, m_captureTime));
     if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
         emit showRequested();
         return;
@@ -554,6 +560,7 @@ void OverlayController::saveAs()
         return;
     }
     QTextStream(stdout) << path << Qt::endl;
+    emit saved(path);
     emit finished();
 }
 
@@ -634,7 +641,7 @@ void OverlayController::mouseMove(QPoint pos, Qt::MouseButtons /*buttons*/, Qt::
             if (pos == a.points.constLast())
                 return;
             a.points.append(pos);
-            // Путь только удлинился: перерисовывается новый отрезок, а не весь штрих.
+            // Перерисовываем только новый отрезок и скруглённый стык с предыдущим.
             const QRect segment = lastSegmentBounds(a);
             m_currentBounds |= segment;
             updateArea(segment.intersected(m_selection));
@@ -738,7 +745,7 @@ void OverlayController::keyPress(QKeyEvent* event)
         }
     }
     if (key == Qt::Key_Return || key == Qt::Key_Enter) {
-        copyResult();
+        saveQuick(true);
         return;
     }
     if (mods != Qt::NoModifier || m_selection.isEmpty())
