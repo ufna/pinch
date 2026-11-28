@@ -1,0 +1,20 @@
+# Maintainer: Vladimir Alyamkin <ufna@ufna.dev>
+pkgname=pinch-bin
+pkgver=@VERSION@
+pkgrel=@PKGREL@
+pkgdesc='Small, fast screenshot tool with annotations (prebuilt)'
+arch=('x86_64')
+url='https://github.com/ufna/pinch'
+license=('MIT')
+depends=(@DEPENDS@)
+provides=("pinch=$pkgver")
+conflicts=('pinch' 'pinch-git')
+options=('!strip' '!debug')
+_archive="pinch-$pkgver-$pkgrel-x86_64.pkg.tar.zst"
+source=("$url/releases/download/v$pkgver/$_archive")
+noextract=("$_archive")
+sha256sums=('@SHA256@')
+
+package() {
+  bsdtar -xf "$srcdir/$_archive" -C "$pkgdir" usr
+}

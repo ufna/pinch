@@ -1,0 +1,66 @@
+name: AUR
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable tag such as v0.1.0
+        required: true
+        type: string
+      publish:
+        description: Push the checked recipes to AUR
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aur
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm --needed git github-cli python
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify release assets and prepare recipes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          useradd --create-home builder
+          build_dir=$(mktemp -d "$RUNNER_TEMP/pinch-aur.XXXXXXXX")
+          chown builder "$build_dir"
+          chmod 755 "$build_dir"
+          runuser -u builder -- python scripts/prepare-aur.py "$RELEASE_TAG" "$build_dir/recipes"
+          echo "recipe_dir=$build_dir/recipes" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pinch-aur-recipes
+          path: ${{ env.recipe_dir }}
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish && github.repository == 'ufna/pinch' && github.ref == 'refs/heads/main'
+    needs: prepare
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    environment: release
+    steps:
+      - run: pacman -Syu --noconfirm --needed git openssh python ca-certificates
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pinch-aur-recipes
+          path: ${{ runner.temp }}/pinch-aur-recipes
+      - name: Publish recipes
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: python scripts/publish-aur.py "$RUNNER_TEMP/pinch-aur-recipes"
